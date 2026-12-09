@@ -501,7 +501,7 @@ export function describeClock(row, now) {
 
 async function clockLine(now) {
   try {
-    const rows = await neonGet("engine_clock?select=fired_at,outcome,http_status,message&order=fired_at.desc&limit=1");
+    const rows = await neonGet("engine_clock?select=fired_at,outcome,http_status,message&route=eq.engine&order=fired_at.desc&limit=1");
     return describeClock(rows[0] ?? null, now);
   } catch (e) {
     return `Fast clock: status unreadable (${e?.message ?? e}).`;

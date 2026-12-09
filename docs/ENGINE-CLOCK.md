@@ -29,6 +29,18 @@ and GitHub does the work.
   never the key). The watchdog quotes it when the engine looks stale.
 - GitHub's own slow schedule stays in place as a fallback.
 
+## Nightly stats
+
+The Neon trigger `aegisclock-nightly-learn` starts `nightly-learn.yml` at 05:30 UTC
+(11:00 IST) Tuesday through Saturday. The dispatch passes the scheduled time so the
+job evaluates the intended New York session even if the runner starts late.
+
+To deploy this route, apply `db/migrations/20261209_nightly_learning_clock.sql`,
+deploy the clock bundle, then register the trigger from `scripts/clock/triggers.json`.
+Check that the clock records the dispatch and that the daily learning run completes and
+publishes its six rows in `learned_stats` for the expected session. To recover a missed
+slot, run `nightly-learn` manually with `as_of` set to that slot's ISO UTC timestamp.
+
 **Cost: zero.** Neon Free includes 1 million function calls and 10 active hours a month; the
 clock uses about 2,300 calls of well under a second each. GitHub Actions minutes are free on a
 public repository. The clock fires one minute before the learner's own :07 check, so the

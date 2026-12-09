@@ -9,12 +9,13 @@ import {POST} from '@/app/api/ai/diagnostic/route';
 const saved={...process.env};
 beforeEach(()=>{
   vi.clearAllMocks();process.env.AI_DATABASE_URL='postgres://example';process.env.OPENAI_API_SECRET='test-key';process.env.AEGIS_ALLOW_PAID_AI='true';
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-01T00:00:00Z'));
   mocks.verify.mockResolvedValue({ok:true,userId:'owner'});mocks.query.mockResolvedValue({rows:[{ok:1}]});
   mocks.reserve.mockImplementation(async ({id}:{id:string})=>({id}));mocks.settle.mockResolvedValue(undefined);
   mocks.request.mockResolvedValue(true);mocks.result.mockResolvedValue(true);
   const usage={inputTokens:8,outputTokens:3};mocks.provider.mockResolvedValue({value:{status:'connected',usage},usage});
 });
-afterEach(()=>{process.env=saved;});
+afterEach(()=>{vi.restoreAllMocks();process.env=saved;});
 const req=()=>new Request('https://aegis.test/api/ai/diagnostic',{method:'POST'});
 describe('diagnostic route accounting',()=>{
   it('records the fixed request before the provider and stores only safe outcome metadata',async()=>{

@@ -14,7 +14,7 @@ const KEY = "github_pat_" + "A".repeat(82);
 const NOW = Date.parse("2026-11-06T14:21:30Z");
 
 function delivery(name = "aegisclock-engine-day", scheduledAt = "2026-11-06T14:21:00Z", id = "inv-1") {
-  return new Request("https://clock.example/engine", {
+  return new Request(`https://clock.example/${CLOCK_TRIGGERS[name] ?? "engine"}`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-neon-trigger-invocation-id": id },
     body: JSON.stringify({ version: 1, invocation_id: id, trigger: { type: "schedule", id: "trigger-1", name }, data: { scheduled_at: scheduledAt } }),
@@ -78,9 +78,23 @@ describe("engine clock: handler", () => {
   });
 
   it("starts learn and review through the fallback workflow's job input", () => {
-    expect(JSON.parse(String(dispatchRequest("learn", KEY).init.body))).toEqual({ ref: "main", inputs: { job: "learn" } });
-    expect(JSON.parse(String(dispatchRequest("review", KEY).init.body))).toEqual({ ref: "main", inputs: { job: "review" } });
-    expect(dispatchRequest("review", KEY).url).toContain("/actions/workflows/experiment-fallback.yml/dispatches");
+    const scheduledAt = "2026-11-06T14:21:00Z";
+    expect(JSON.parse(String(dispatchRequest("learn", KEY, scheduledAt).init.body))).toEqual({ ref: "main", inputs: { job: "learn" } });
+    const review = dispatchRequest("review", KEY, scheduledAt);
+    expect(JSON.parse(String(review.init.body))).toEqual({ ref: "main", inputs: { job: "review" } });
+    expect(review.url).toContain("/actions/workflows/experiment-fallback.yml/dispatches");
+  });
+
+  it("starts nightly stats with the scheduled cutoff and logs its own route", async () => {
+    const { d, fetch, calls } = deps();
+    const res = await handleClock(delivery("aegisclock-nightly-learn"), d);
+    expect(await res.json()).toEqual({ outcome: "dispatched", route: "nightly-learn" });
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toContain("/actions/workflows/nightly-learn.yml/dispatches");
+    expect(JSON.parse(String(init.body))).toEqual({ ref: "main", inputs: { as_of: "2026-11-06T14:21:00.000Z" } });
+    expect(calls.find((c) => c.query === LOG_SQL)?.params.slice(2, 5)).toEqual([
+      "nightly-learn", "2026-11-06T14:21:00Z", "dispatched",
+    ]);
   });
 
   it("is a logged no-op without a key, and never writes the key to the log", async () => {
@@ -140,7 +154,10 @@ describe("engine clock: configuration", () => {
     expect(Object.fromEntries(cfg.triggers.map((t) => [t.name, t.function_path.slice(1)]))).toEqual(CLOCK_TRIGGERS);
     // One database wake per quarter hour: the clock fires one minute before the learner's :07/:22/:37/:52.
     for (const t of cfg.triggers.filter((x) => x.function_path === "/engine")) expect(t.cron.split(" ")[0]).toMatch(/^6(,21,36,51)?$/);
-    expect(cfg.triggers.filter((t) => t.function_path !== "/engine").every((t) => !t.enabled)).toBe(true);
+    expect(cfg.triggers.filter((t) => ["/learn", "/review"].includes(t.function_path)).every((t) => !t.enabled)).toBe(true);
+    expect(cfg.triggers.find((t) => t.name === "aegisclock-nightly-learn")).toMatchObject({
+      cron: "30 5 * * 2-6", enabled: true,
+    });
   });
 
   it("every workflow it starts accepts a manual start with those inputs", () => {
@@ -152,6 +169,10 @@ describe("engine clock: configuration", () => {
         expect(yml).toMatch(new RegExp(`options: \\[[^\\]]*\\b${v}\\b`));
       }
     }
+    const nightly = read(".github/workflows/nightly-learn.yml");
+    expect(nightly).toContain("as_of:");
+    expect(nightly).toContain("LEARNING_AS_OF: ${{ inputs.as_of }}");
+    expect(nightly).not.toMatch(/^\s+schedule:/m);
   });
 
   it("the engine workflow syncs the key last, and the sync can never fail the pass", () => {

@@ -42,7 +42,7 @@ export { TOKEN_PATTERN };
 export const CLOCK_REPO = "veerpatta/aegis-futures-lab";
 export const CLOCK_REF = "main";
 
-export type ClockRoute = "engine" | "learn" | "review";
+export type ClockRoute = "engine" | "learn" | "review" | "nightly-learn";
 
 /** Trigger name → what it starts. The name decides, so a trigger pointed at the
     wrong path cannot start a different job. Pinned to scripts/clock/triggers.json. */
@@ -52,12 +52,14 @@ export const CLOCK_TRIGGERS: Readonly<Record<string, ClockRoute>> = Object.freez
   "aegisclock-engine-sunday": "engine",
   "aegisclock-learn": "learn",
   "aegisclock-review": "review",
+  "aegisclock-nightly-learn": "nightly-learn",
 });
 
 export const CLOCK_WORKFLOWS: Readonly<Record<ClockRoute, { workflow: string; inputs?: Readonly<Record<string, string>> }>> = Object.freeze({
   engine: { workflow: "signal-engine.yml" },
   learn: { workflow: "experiment-fallback.yml", inputs: { job: "learn" } },
   review: { workflow: "experiment-fallback.yml", inputs: { job: "review" } },
+  "nightly-learn": { workflow: "nightly-learn.yml" },
 });
 
 /** A delivery older than this is not acted on: a late engine start is pointless and
@@ -84,8 +86,9 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
 /** The GitHub request for one route. Exported so tests can pin it exactly. */
-export function dispatchRequest(route: ClockRoute, token: string): { url: string; init: RequestInit } {
-  const { workflow, inputs } = CLOCK_WORKFLOWS[route];
+export function dispatchRequest(route: ClockRoute, token: string, scheduledAt: string): { url: string; init: RequestInit } {
+  const { workflow, inputs: defaults } = CLOCK_WORKFLOWS[route];
+  const inputs = route === "nightly-learn" ? { as_of: scheduledAt } : defaults;
   return {
     url: `https://api.github.com/repos/${CLOCK_REPO}/actions/workflows/${workflow}/dispatches`,
     init: {
@@ -154,7 +157,7 @@ export async function handleClock(req: Request, deps: ClockDeps): Promise<Respon
     return json({ outcome: "not-configured" });
   }
 
-  const { url, init } = dispatchRequest(route, token);
+  const { url, init } = dispatchRequest(route, token, new Date(scheduled).toISOString());
   let res: Response;
   try {
     res = await deps.fetch(url, { ...init, signal: AbortSignal.timeout(15_000) });
