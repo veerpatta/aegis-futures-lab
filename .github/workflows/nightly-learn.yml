@@ -2,9 +2,8 @@
 # the accumulated data and versions it into learned_stats (one row per
 # stat_key per NY trading day). Pure learning, zero behaviour change.
 #
-# 05:30 UTC Tue-Sat = shortly after each New York close (00:30/01:30 ET), so
-# each run describes the session that just finished. Cron is UTC and GitHub
-# delays it 5-15 min — fine, this is bookkeeping, never execution.
+# The Neon clock dispatches at 05:30 UTC Tue-Sat (00:30/01:30 ET). It passes the
+# scheduled timestamp so a delayed runner uses the intended session cutoff.
 #
 # Writes go to learned_stats (RLS-on): needs the service-role key, same as
 # the signal engine. The publishable key can only read.
@@ -12,9 +11,12 @@
 name: nightly-learn
 
 on:
-  schedule:
-    - cron: "30 5 * * 2-6"
   workflow_dispatch:
+    inputs:
+      as_of:
+        description: "Optional ISO UTC cutoff. For catch-up, use the missed slot's timestamp."
+        required: false
+        type: string
 
 # The invariant check (scripts/engine/invariants.ts) reads the Actions API to
 # spot a cron GitHub silently disabled, and raises/clears the
@@ -43,6 +45,7 @@ jobs:
       - run: npx tsx scripts/engine/learn.ts
         env:
           LEARNING_CADENCE: daily
+          LEARNING_AS_OF: ${{ inputs.as_of }}
           DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
           GITHUB_TOKEN: ${{ github.token }}
           # Ring 1b: freeze gates model graduation; Telegram carries graduate/demote notices.

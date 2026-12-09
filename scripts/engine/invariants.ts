@@ -182,7 +182,7 @@ export async function workflowAges(
   };
   const out: Record<string, WorkflowAge> = {};
   for (const wf of body.workflows ?? []) {
-    // Only cron-scheduled workflows have an expectation of firing on their own.
+    // Monitor workflows with an automatic start, including the Neon clock's dispatch.
     if (wf.state !== "active") continue;
     const expected = SCHEDULED_WORKFLOWS.find((s) => wf.path.endsWith(s.file));
     if (!expected) continue;
@@ -222,7 +222,7 @@ export interface ScheduledWorkflow {
 }
 
 export const SCHEDULED_WORKFLOWS: ScheduledWorkflow[] = [
-  // Tue-Sat 05:30 → longest gap is Sat→Tue, 72h.
+  // Neon dispatch at 05:30 UTC Tue-Sat. The longest gap is Sat→Tue, 72h.
   { file: "nightly-learn.yml", maxAgeHours: 84, cadence: "30 5 * * 2-6" },
   // Mirrors the engine's Globex-week window → longest gap is Fri 23:47 UTC to
   // Sun 22:17 UTC, ~46h.

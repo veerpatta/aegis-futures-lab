@@ -82,7 +82,7 @@ export interface SignalRow {
    Public health data; never holds the GitHub key. */
 export interface EngineClockRow {
   fired_at: string;
-  route: "engine" | "learn" | "review";
+  route: "engine" | "learn" | "review" | "nightly-learn";
   outcome: "dispatched" | "not-configured" | "rejected" | "failed" | "stale-trigger";
   http_status: number | null;
   message: string | null;
