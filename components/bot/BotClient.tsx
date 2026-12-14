@@ -11,6 +11,8 @@
 
 import HistorySection from "@/components/history/HistorySection";
 import TmFilterSection from "@/components/tmfilter/TmFilterSection";
+import PaperLab from "@/components/strength/PaperLab";
+import lab from "@/components/strength/lab.module.css";
 import Study from "@/components/strength/Study";
 import { ENABLED } from "@/lib/session-strength/model";
 import Fold from "@/components/ui/Fold";
@@ -28,6 +30,11 @@ export default function BotClient() {
         <h1 className="pageTitle">Learn</h1>
         <p className={page.paperLine}>How the bot learns · Virtual money only · Delayed prices</p>
       </header>
+      {ENABLED && (
+        <Fold id="paper-lab" className={lab.fold} summary="Paper lab · Sessions, twin bot and Edge report">
+          <PaperLab />
+        </Fold>
+      )}
       <LearnSection />
       {ENABLED && <Fold id="session-test" summary="Session strength · did it help?">
         <Study />

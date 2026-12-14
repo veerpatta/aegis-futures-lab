@@ -195,6 +195,9 @@ function SessionBoard({ mes, mnq, now, selected, mode, choose }: Props) {
           <p className={s.sub}>
             Tap a market to replay its move. <Term k="sessionStrength">1×</Term> is one usual range.
           </p>
+          <Link href="/brain#paper-lab" className={s.action}>
+            Overnight, VWAP and trade outcomes →
+          </Link>
           <button type="button" className={s.try} onClick={() => switchView("practice")}>
             <span>
               <b>One setup, two endings</b>

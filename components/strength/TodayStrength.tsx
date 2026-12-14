@@ -39,19 +39,25 @@ export function TodayStrength({ now }: { now: number }) {
   const describe = (value: number) =>
     value === 0 ? "mixed" : (value > 0 ? "up " : "down ") + scoreText(Math.abs(value)).slice(1);
   return (
-    <Link href="/markets#strength" className={s.today}>
-      <span>
-        {comparison ? (
-          <>
-            {w?.closed ? "Last session · 5 min" : comparison} · MES {describe(left!)} · MNQ {describe(right!)}
-          </>
-        ) : a && b && !sync ? (
-          `Waiting for ${a.through < b.through ? "MES" : "MNQ"} to catch up`
-        ) : (
-          "Compare session strength"
-        )}
-      </span>
-      <span aria-hidden>→</span>
-    </Link>
+    <>
+      <Link href="/markets#strength" className={s.today}>
+        <span>
+          {comparison ? (
+            <>
+              {w?.closed ? "Last session · 5 min" : comparison} · MES {describe(left!)} · MNQ {describe(right!)}
+            </>
+          ) : a && b && !sync ? (
+            `Waiting for ${a.through < b.through ? "MES" : "MNQ"} to catch up`
+          ) : (
+            "Compare session strength"
+          )}
+        </span>
+        <span aria-hidden>→</span>
+      </Link>
+      <Link href="/brain#paper-lab" className={s.today}>
+        <span>Paper lab · Overnight and US daytime</span>
+        <span aria-hidden>→</span>
+      </Link>
+    </>
   );
 }

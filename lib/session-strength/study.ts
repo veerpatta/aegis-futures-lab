@@ -14,7 +14,7 @@ type Config = Pick<ExpOverview, "experiment" | "risk">;
 type Prices = Record<ExpSymbol, Sample[]>;
 type History = Record<ExpSymbol, Map<string, Sample[]>>;
 type Coverage = { total: number; covered: number; late: number; skipped: number };
-type Path = { net: number; drawdown: number; daily: number[] };
+type Path = { net: number; drawdown: number; daily: number[]; closed: number };
 type Result = {
   control: number;
   filtered: number;
@@ -139,12 +139,13 @@ function dayPlan(day: string, orders: ExpTradeRow[], history: History) {
 function driver(exp: ExperimentConfig, plans: ReturnType<typeof dayPlan>[]) {
   // A session ends flat. Only reuse a completed day with identical starting
   // equity, high water mark, lock state and exactly the same excluded ideas.
-  const cache = new Map<string, Account>();
+  const cache = new Map<string, { account: Account; fills: number }>();
   return (omit: Set<number>, verify = false): Path => {
     let account = initial(exp.capital),
       peak = exp.capital,
       drawdown = 0;
     const daily: number[] = [];
+    let closed = 0;
     for (const { day, orders, batches, bars } of plans) {
       const before = account.realized;
       const key = [
@@ -155,8 +156,10 @@ function driver(exp: ExperimentConfig, plans: ReturnType<typeof dayPlan>[]) {
         ...orders.filter((r) => omit.has(r.id)).map((r) => r.id),
       ].join("|");
       const saved = cache.get(key);
-      if (saved && !verify) account = saved;
-      else {
+      if (saved && !verify) {
+        account = saved.account;
+        closed += saved.fills;
+      } else {
         const book = new Map<string, Position>();
         for (const [nowSec, group] of batches) {
           const input = group.filter((r) => !omit.has(r.id));
@@ -194,13 +197,15 @@ function driver(exp: ExperimentConfig, plans: ReturnType<typeof dayPlan>[]) {
             const p = book.get(exp.id + ":" + r.id);
             if (!p || !matches(p, r)) throw Error("Parity");
           }
-        if (cache.size < 4000) cache.set(key, account);
+        const fills = [...book.values()].filter((p) => p.status === "closed").length;
+        closed += fills;
+        if (cache.size < 4000) cache.set(key, { account, fills });
       }
       daily.push(cents(account.realized - before));
       peak = Math.max(peak, account.equity);
       drawdown = Math.max(drawdown, peak - account.equity);
     }
-    return { net: account.realized, drawdown: cents(drawdown), daily };
+    return { net: account.realized, drawdown: cents(drawdown), daily, closed };
   };
 }
 
@@ -301,4 +306,32 @@ export function study(settings: Config, rows: ExpTradeRow[], prices: Prices): St
     if (error instanceof Error && error.message === "Parity") report.status = "parity";
   }
   return report;
+}
+
+// A separate comparison starting at the new trial. Reuse the registered
+// execution and control checks. Never borrow a historical filter's results.
+export function parallelAccounts(settings: Config, rows: ExpTradeRow[], prices: Prices, omit: Set<number>) {
+  const exp = config(settings);
+  const history: History = { MES: byDay(prices.MES), MNQ: byDay(prices.MNQ) };
+  const groups = new Map<string, ExpTradeRow[]>();
+  for (const row of rows
+    .slice()
+    .sort((a, b) => Date.parse(a.decided_at) - Date.parse(b.decided_at) || a.id - b.id)) {
+    if (
+      row.experiment_id !== exp.id ||
+      row.mode !== "live" ||
+      row.provenance === "synthetic" ||
+      row.action !== "take" ||
+      !["closed", "cancelled"].includes(row.position_status ?? "")
+    )
+      throw Error("Incomplete trial");
+    const group = groups.get(row.session_key) ?? [];
+    group.push(row);
+    groups.set(row.session_key, group);
+  }
+  const plans = [...groups].map(([day, orders]) => dayPlan(day, orders, history));
+  const simulate = driver(exp, plans);
+  const original = simulate(new Set(), true);
+  const twin = simulate(omit);
+  return { original, twin, change: cents(twin.net - original.net), days: plans.map((p) => p.day) };
 }
