@@ -1,6 +1,9 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import SessionBoard, { type BoardMode } from "@/components/strength/SessionBoard";
+import { ENABLED, freshnessClock } from "@/lib/session-strength/model";
+import { useLiveRefresh } from "@/lib/hooks/useLiveRefresh";
 import { useSearchParams } from "next/navigation";
 import { fetchMarket, type MarketPayload } from "@/lib/data/fetch";
 import { getNeon, type ZoneRow } from "@/lib/neon/client";
@@ -114,7 +117,14 @@ export default function MarketsClient() {
   /* A moment a link asked to see (unix seconds). Cleared as soon as the reader
      picks another market or timeframe themselves. */
   const [focus, setFocus] = useState<number | null>(null);
+  const [mode, setMode] = useState<BoardMode>("full");
+  const choose = useCallback((symbol: "MES" | "MNQ", view: BoardMode) => {
+    setFocus(null);
+    setChartSymbol(symbol);
+    setMode(view);
+  }, []);
   const onLink = useCallback((symbol: FeedSymbol | null, at: number | null) => {
+    setMode("full");
     if (symbol) setChartSymbol(symbol);
     if (at !== null) {
       setFocus(at);
@@ -147,8 +157,8 @@ export default function MarketsClient() {
   }, []);
 
   useEffect(() => {
-    data.ensureHistory([chartSymbol]);
-  }, [chartSymbol, data.ensureHistory]);
+    if (mode === "full") data.ensureHistory([chartSymbol]);
+  }, [chartSymbol, mode, data.ensureHistory]);
 
   useEffect(() => {
     let alive = true;
@@ -180,26 +190,24 @@ export default function MarketsClient() {
       });
   }, []);
 
-  useEffect(() => {
-    let alive = true;
-    const load = () => {
-      (["MES", "MNQ"] as FeedSymbol[]).forEach((symbol) => {
-        fetchMarket(symbol)
-          .then((quote) => {
-            if (alive) setQuotes((q) => ({ ...q, [symbol]: { status: "ready", quote } }));
-          })
-          .catch((e: Error) => {
-            if (alive) setQuotes((q) => ({ ...q, [symbol]: { status: "error", error: e.message } }));
-          });
-      });
-    };
-    load();
-    const id = setInterval(load, 60_000);
-    return () => {
-      alive = false;
-      clearInterval(id);
-    };
+  const generation = useRef(0);
+  const refresh = useCallback(() => {
+    const request = ++generation.current;
+    for (const symbol of ["MES", "MNQ"] as const) {
+      fetchMarket(symbol)
+        .then((quote) => {
+          if (request === generation.current) setQuotes((q) => ({ ...q, [symbol]: { status: "ready", quote } }));
+        })
+        .catch((e: Error) => {
+          if (request === generation.current) setQuotes((q) => ({ ...q, [symbol]: { status: "error", error: e.message } }));
+        });
+    }
   }, []);
+  useEffect(() => {
+    refresh();
+    return () => { generation.current++; };
+  }, [refresh]);
+  useLiveRefresh(refresh);
 
   /* Keyed on this market's own bar array, so the other market's feed landing
      does not hand the chart a fresh copy of the same candles. */
@@ -342,7 +350,13 @@ export default function MarketsClient() {
       </header>
 
       {/* ── Session strip: which session, and how long is left in it ── */}
-      <SessionClock now={tick} />
+      {mode === "full" && <SessionClock now={tick} />}
+      {ENABLED && tick !== null && focus === null && (
+        <SessionBoard mes={quotes.MES.status === "ready" ? quotes.MES.quote : null}
+          mnq={quotes.MNQ.status === "ready" ? quotes.MNQ.quote : null}
+          now={freshnessClock(tick)} mode={mode} selected={chartSymbol === "MNQ" ? "MNQ" : "MES"} choose={choose} />
+      )}
+      {mode === "full" && <>
 
       {/* ── Hero: the symbol you are looking at ── */}
       <section className={styles.hero} aria-label={`${chartSymbol} price`}>
@@ -605,6 +619,7 @@ export default function MarketsClient() {
         )}
         <p className={page.note}>Calendar: {data.eventsSource ?? "unavailable right now"}</p>
       </section>
+      </>}
     </div>
   );
 }

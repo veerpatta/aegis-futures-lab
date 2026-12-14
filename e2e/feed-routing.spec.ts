@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 
 const bars = Array.from({ length: 80 }, (_, index) => {
   const close = 5000 + index * 0.25;

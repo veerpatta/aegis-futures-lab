@@ -27,6 +27,8 @@ import page from "@/components/ui/page.module.css";
 import styles from "@/components/experiment/experiment.module.css";
 import visual from "./trades.module.css";
 import { outcomeLine, sideWord } from "./TradeRow";
+import dynamic from "next/dynamic";
+import { ENABLED } from "@/lib/session-strength/model";
 import Fold from "@/components/ui/Fold";
 import { useAi } from "@/components/ai/AiProvider";
 import { AiByline, AiOpinion } from "@/components/ai/AiViews";
@@ -36,12 +38,15 @@ import { TM_SUMMARY, TM_TITLE } from "@/lib/plain/timemachine";
 
 const px = (v: number | null | undefined) => (v === null || v === undefined ? "—" : v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
+const DecisionReplay = dynamic(() => import("@/components/strength/DecisionReplay"), { loading: () => <p>Opening the replay…</p> });
+
 export default function TradeDetail({ id }: { id: string }) {
   const { mask } = usePrivacy();
   const { zone } = useZone();
   const ai = useAi();
   const [row, setRow] = useState<ExpTradeRow | null>(null);
   const [state, setState] = useState<"loading" | "missing" | "failed" | "ok">("loading");
+  const [viewing, setViewing] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
@@ -84,6 +89,17 @@ export default function TradeDetail({ id }: { id: string }) {
       </div>
     );
 
+  if (ENABLED && viewing === id) return (
+    <div className={page.page}>
+      <header className={page.head}>
+        <button type="button" className={page.linkButton} onClick={() => setViewing(null)}>← Back to trade</button>
+        <h1 className="pageTitle">At decision</h1>
+        <p className={page.paperLine}>{marketName(row.symbol)} · {when(row.decided_at)} · Virtual money</p>
+      </header>
+      <DecisionReplay row={row} key={id} />
+    </div>
+  );
+
   const taken = row.action === "take";
   const closed = row.position_status === "closed";
   const open = row.position_status === "open";
@@ -107,6 +123,7 @@ export default function TradeDetail({ id }: { id: string }) {
         <p className={page.paperLine}>
           Campaign {row.campaign} · {when(row.decided_at)} · Virtual money · {row.mode === "synthetic" ? "Synthetic prices" : "Delayed prices"}
         </p>
+        {ENABLED && <button type="button" className={page.linkButton} onClick={() => setViewing(id)}>At decision · replay with result hidden →</button>}
       </header>
 
       <section className={`${page.card} ${visual.detailHero}`} aria-label="Result">

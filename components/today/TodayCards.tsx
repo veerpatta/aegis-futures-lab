@@ -1,5 +1,8 @@
 "use client";
 
+import { TodayStrength } from "@/components/strength/TodayStrength";
+import { ENABLED, freshnessClock } from "@/lib/session-strength/model";
+
 /* The cards of the Today screen (TodayClient.tsx), each answering one question
    a non-trader asks, in this order:
 
@@ -218,6 +221,7 @@ export function MarketsCard({ now }: { now: number | null }) {
           );
         })}
       </div>
+      {ENABLED && now !== null && <TodayStrength now={freshnessClock(now)} />}
       <p className={page.note}>
         <span className={phase?.live ? s.openDot : s.closedDot} aria-hidden /> {phase ? `${phase.label} · ${phase.detail}` : "Checking the market…"} ·{" "}
         <Term k="delayed">delayed 10–15 minutes</Term>

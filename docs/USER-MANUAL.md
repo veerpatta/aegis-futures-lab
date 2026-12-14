@@ -54,6 +54,22 @@ Any word with a dotted underline can be tapped for a short meaning. Close a shee
 5. **The ending.** Reached its target, Stopped out, Closed before stop or target, Open now — or "Not resolved yet" when the bot has not recorded how an old idea finished. Results are after costs.
 6. **Details.** Tap a card for why the bot took it and, under "How this kind of idea has done", the numbers with their sample sizes.
 
+### Session strength and replay
+
+On **Today**, tap the comparison under the two markets. On **Chart**, MES is the S&P 500 micro and MNQ is the Nasdaq micro. Both use delayed prices. A higher score only describes a bigger move relative to that market’s own range.
+
+The usual window runs from 09:30 to 15:30 in New York and ends sooner on short days. Aegis waits for five minutes, then checks closed minutes. It compares the markets only at matching times. A gap, a contract change or a delay over 20 minutes can hide the reading. After hours, the last session uses a complete set of archived five-minute candles. Missing candles keep the score hidden.
+
+**Read the score.** A move of +0.75× means price is up three quarters of a usual range from the open. The usual range is the average high minus low across at least 25 complete sessions in the prior 50 calendar days. To count, one side must travel more than twice as far from the open as the other, and the close must stay on that side. Mixed means zero. A dash means no reading.
+
+**Replay a market.** Tap MES or MNQ for five-minute closes. Slide back or step one candle at a time. Tap **Why this score?** for the calculation. Try **One setup, two endings** and jump to **First return**. Switch between Recovery and Failure, then step forward once. The two simulated paths show why a return alone cannot predict the next move.
+
+**Read the lines.** Blue marks the last opposite candle before the first confirmed break. Z is its near edge. A close at or through the red line ends it, even if the candle also touched the band. Gold marks two similar highs or lows only after two more candles confirm the turn. The line disappears when crossed. These are price patterns. Nobody can see hidden orders here.
+
+**At decision** on a trade or skip hides the result and stops at the last close used by the bot. **Show rest of session** reveals later prices. This is a reconstruction because the archive does not say when prices arrived.
+
+Open **Learn → Session strength** to see what would have happened if the bot skipped entries when both the score and the first active block disagreed with them. The comparison keeps other skips and the same account limits. It hides results if it cannot reproduce the original fills and costs. This is practice only. Nothing here changes the bot or touches real money.
+
 ### The time machine
 
 Open any bot trade and tap **Time machine** for the honest odds before that trade. It replays the rest of that trading day 10,000 times. Each replay is built from the bot's own delayed 5-minute prices at the same time of day on the 59 full trading days before the trade. It never uses that day's prices or later ones.
@@ -259,6 +275,11 @@ iPhone: open the site in Safari, tap Share, then Add to Home Screen. Android: op
 | **Target** | The price where the idea takes its profit. |
 | **Reward to risk** | How far the target is compared with the stop. 1.5 : 1 means the possible gain is one and a half times the possible loss. |
 | **Zone** | A price area where strong buying or selling showed up before. Buy areas sit below price, sell areas above it. |
+| **Session strength** | How far price has moved from the New York open compared with its usual range. A mixed move scores zero. A dash means data is missing. This is not a prediction. |
+| **Order block** | The range of the last opposite candle before a confirmed break. Blue marks the range. A return means price came back to it. The candles cannot tell us who traded. |
+| **Zone edge (Z)** | The edge of the blue band nearest the breakout. It is the upper edge for an upward break and the lower edge for a downward break. |
+| **Failure level (S1 or R1)** | A five-minute close at least one tick past the far edge ends the block. S1 is below an upward block and R1 is above a downward block. |
+| **Repeated highs or lows** | Two confirmed turning points within two ticks of each other. Gold marks the outer price until it is crossed. A line cannot show actual stop orders. |
 | **Fresh zone** | A zone price has not come back to yet. Tested means it has been touched once already. |
 | **Flat by 15:25 ET** | Every idea closes by 15:25 New York time, just before the session ends. No overnight positions. |
 | **News pause** | The bot takes no new ideas from 30 minutes before to 30 minutes after big US news like CPI, jobs or a Fed decision. |
@@ -293,4 +314,4 @@ iPhone: open the site in Safari, tap Share, then Add to Home Screen. Android: op
 
 ---
 
-*Manual version: matches the app as of 2026-11-12 (the time machine on every bot trade and its filter test; simpler screens, AI second opinion and Ask the AI on the free NVIDIA service, DeepSeek V4.1 Flash waiting, paid AI off). If the app has changed since, the in-app Guide is the source of truth.*
+*Manual version: matches the app as of 2026-12-14 (US session strength, chart replay and the paper comparison). If the app has changed since, the in-app Guide is the source of truth.*

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./fixtures";
 
 /* Today and Ideas at phone and desktop widths: the bot's status leads, every
    idea card carries its method's honest standing, sheets open and close, a

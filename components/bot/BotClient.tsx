@@ -11,6 +11,8 @@
 
 import HistorySection from "@/components/history/HistorySection";
 import TmFilterSection from "@/components/tmfilter/TmFilterSection";
+import Study from "@/components/strength/Study";
+import { ENABLED } from "@/lib/session-strength/model";
 import Fold from "@/components/ui/Fold";
 import LearnSection from "./LearnSection";
 import ResearchSection from "./ResearchSection";
@@ -27,6 +29,9 @@ export default function BotClient() {
         <p className={page.paperLine}>How the bot learns · Virtual money only · Delayed prices</p>
       </header>
       <LearnSection />
+      {ENABLED && <Fold id="session-test" summary="Session strength · did it help?">
+        <Study />
+      </Fold>}
       <Fold id="ai-research" summary="Ask the AI about your bot · owner only">
         <AIResearch />
       </Fold>

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 
 /* The virtual account on Today (plan 2026-11-07): the status card names what
    the bot is doing in each state, the balance card shows the money and its

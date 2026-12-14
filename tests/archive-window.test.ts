@@ -160,6 +160,8 @@ describe("every bars_5m reader applies the whole-session trim", () => {
      throw away data they legitimately want. Exempt WITH the reason, so a future
      reader has to justify itself rather than default into either list. */
   const EXEMPT: Record<string, string> = {
+    "lib/session-strength/archive.ts":
+      "reads explicit New York windows per day. historyRange requires all 72 bars from 09:30, while a decision reads only its own prefix. No Daily or 4H frame is built",
     "scripts/engine/learn.ts": "Entry-local ATR and VWAP features, with 35 days of warmup; no daily or 4H zone frames",
     "app/api/archive/route.ts":
       "serves a caller-bounded time range straight to the chart; the browser draws the bars it " +
@@ -259,6 +261,7 @@ describe("every direct bars_5m query pins a source", () => {
      using fetchArchiveBars is covered by the type instead and is deliberately
      NOT here — listing it would assert a `.eq("source"` it does not contain. */
   const DIRECT_READERS = [
+    "lib/session-strength/archive.ts",
     "app/api/archive/route.ts",
     "components/data/DataClient.tsx",
     "lib/data/archive.ts",

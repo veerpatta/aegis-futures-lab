@@ -29,6 +29,10 @@ export interface ZoneBox {
   label?: string;
   /** Optional left edge; zones extend to the right edge regardless. */
   fromTime?: Time;
+  /** Session annotations use closed-bar times on the candle axis. */
+  throughTime?: Time;
+  annotation?: "block" | "failure" | "level";
+
 }
 
 /* The zone → box mapping, kept here and tested rather than inlined in a
@@ -97,6 +101,9 @@ class ZoneBoxRenderer implements IPrimitivePaneRenderer {
       const demand = tokenRgb("--green", { r: 45, g: 212, b: 160 });
       const supply = tokenRgb("--red", { r: 255, g: 107, b: 122 });
 
+      const block = tokenRgb("--blue", { r: 90, g: 167, b: 255 });
+      const level = tokenRgb("--amber", { r: 245, g: 180, b: 82 });
+
       for (const box of this.boxes) {
         const yA = this.series.priceToCoordinate(box.proximal);
         const yB = this.series.priceToCoordinate(box.distal);
@@ -107,12 +114,27 @@ class ZoneBoxRenderer implements IPrimitivePaneRenderer {
         let left = 0;
         if (box.fromTime !== undefined) {
           const x = this.chart.timeScale().timeToCoordinate(box.fromTime);
+          if (x === null && box.annotation) continue;
           if (x !== null) left = Math.max(0, x);
         }
-        const width = Math.max(0, mediaSize.width - left);
+        const right = box.throughTime === undefined ? mediaSize.width :
+          this.chart.timeScale().timeToCoordinate(box.throughTime);
+        if (right === null) continue;
+        const width = Math.max(0, Math.min(mediaSize.width, right) - left);
         if (width <= 0) continue;
 
-        const colour = box.kind === "demand" ? demand : supply;
+        if (box.annotation === "level" || box.annotation === "failure") {
+          ctx.strokeStyle = rgba(box.annotation === "level" ? level : supply, .94);
+          ctx.lineWidth = 1.4;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.moveTo(left, yA);
+          ctx.lineTo(left + width, yA);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          continue;
+        }
+        const colour = box.annotation === "block" ? block : box.kind === "demand" ? demand : supply;
         // Freshness fades the fill: a zone price has already chewed through
         // should not shout as loudly as an untouched one.
         const fresh = Math.max(0, Math.min(1, box.freshness ?? 1));
@@ -143,7 +165,7 @@ class ZoneBoxRenderer implements IPrimitivePaneRenderer {
         ctx.stroke();
         ctx.setLineDash([]);
 
-        if (box.label && height >= 12) {
+        if (box.label && height >= 12 && (!box.annotation || width > 56)) {
           ctx.fillStyle = rgba(colour, 0.95);
           ctx.font = "10px ui-sans-serif, system-ui, sans-serif";
           ctx.textBaseline = "top";
