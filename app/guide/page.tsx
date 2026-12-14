@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ENABLED as SHOW_SESSION } from "@/lib/session-strength/model";
 import { GLOSSARY, GLOSSARY_KEYS } from "@/lib/glossary";
 import { EXP_RISK, EXP_RISK_V3 } from "@/lib/experiment/policy";
 import { PREREG, PREREG_V3 } from "@/lib/experiment/prereg";
@@ -143,6 +144,17 @@ export default function GuidePage() {
           </li>
         </ol>
       </section>
+
+      {SHOW_SESSION && <section className={styles.card} id="session-strength">
+        <h2>Session strength and replay</h2>
+        <p>On <b>Today</b>, tap the comparison under the two markets. On <b>Chart</b>, MES is the S&P 500 micro and MNQ is the Nasdaq micro. Both use delayed prices. A higher score only describes a bigger move relative to that market’s own range.</p>
+        <p>The usual window runs from {etWindowLabel("09:30", "15:30")} and ends sooner on short days. Aegis waits for five minutes, then checks closed minutes. It compares the markets only at matching times. A gap, a contract change or a delay over 20 minutes can hide the reading. After hours, look for the last session label.</p>
+        <p><b>Read the score.</b> A move of +0.75× means price is up three quarters of a usual range from the open. The usual range is the average high minus low across at least 25 complete sessions in the prior 50 calendar days. To count, one side must travel more than twice as far from the open as the other, and the close must stay on that side. Mixed means zero. A dash means no reading.</p>
+        <p><b>Replay a market.</b> Tap MES or MNQ for five-minute closes. Slide back or step one candle at a time. Tap <b>Why this score?</b> for the calculation. Try <b>One setup, two endings</b> and jump to <b>First return</b>. Switch between Recovery and Failure, then step forward once. The two simulated paths show why a return alone cannot predict the next move.</p>
+        <p><b>Read the lines.</b> Blue marks the last opposite candle before the first confirmed break. Z is its near edge. A close at or through the red line ends it, even if the candle also touched the band. Gold marks two similar highs or lows only after two more candles confirm the turn. The line disappears when crossed. These are price patterns. Nobody can see hidden orders here.</p>
+        <p><b>At decision</b> on a trade or skip hides the result and stops at the last close used by the bot. <b>Show rest of session</b> reveals later prices. This is a reconstruction because the archive does not say when prices arrived.</p>
+        <p>Open <b>Learn → Session strength</b> to see what would have happened if the bot skipped entries when both the score and the first active block disagreed with them. The comparison keeps other skips and the same account limits. It hides results if it cannot reproduce the original fills and costs. This is practice only. Nothing here changes the bot or touches real money.</p>
+      </section>}
 
       <section className={styles.card} id="time-machine">
         <h2>The time machine</h2>
@@ -495,7 +507,7 @@ export default function GuidePage() {
       </section>
 
       <p className={styles.foot}>
-        Matches the app as of 2026-11-12 (the time machine on every bot trade and its filter test; simpler screens, AI second opinion and Ask the AI on the free NVIDIA service, DeepSeek V4.1 Flash waiting, paid AI off). A printable version of this guide lives in
+        Matches the app as of 2026-12-14 (US session strength, chart replay and the paper comparison). A printable version of this guide lives in
         the project as{" "}
         <a href="https://github.com/veerpatta/aegis-futures-lab/blob/main/docs/user-manual.pdf" target="_blank" rel="noreferrer">
           docs/user-manual.pdf

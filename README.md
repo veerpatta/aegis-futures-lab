@@ -15,10 +15,16 @@ The learner's frozen control takes eligible ideas subject to its risk limits. It
 - **Today** shows the current account, activity and market context.
 - **Trades** shows the learner's decisions, simulated fills, skips, results and evidence.
 - **Learn** shows learning progress, paused-method practice, the historical study and method research. Weekly method screens compare registered research with matched random entries and show historical net against the $0 no-trade baseline. A screen is not a promotion.
-- **Chart** shows delayed prices and virtual trades.
+- **Chart** shows delayed prices, virtual trades and a session comparison for MES and MNQ.
 - **More** holds Ideas, the Journal, Guide, Lab, Diagnostics and Data.
 
 The in-app Guide and [user manual](docs/USER-MANUAL.md) explain the workflow and its limits. Market data is delayed; a successful scheduled check is not evidence of profitability.
+
+## Session strength
+
+Start at `/markets#strength` and try **One setup, two endings**. The example stays separate from the feed. **At decision** on a trade rebuilds only the closed candles up to the saved cutoff. **Learn → Session strength** opens a read-only reconstruction. It cannot modify the learner, the ledger or any research standing. See the [registered rule and evidence limits](docs/research/2026-12-14-session-strength.md).
+
+The daily range uses only complete Yahoo windows and is cached by date, symbol and rule version. The comparison uses the current learner and completed days. It refuses partial campaigns and hides performance when the control fails to match saved orders. No new key, database migration, subscription or scheduled job is needed. For rollback, set `NEXT_PUBLIC_SESSION_STRENGTH=off` and rebuild. Both new routes then return 404, quote summaries stop and the original screens remain.
 
 ## Engine and development
 

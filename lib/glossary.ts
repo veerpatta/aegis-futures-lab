@@ -111,6 +111,26 @@ export const GLOSSARY = {
     meaning:
       "A price area where strong buying or selling showed up before. Buy areas sit below price, sell areas above it.",
   },
+  sessionStrength: {
+    term: "Session strength",
+    meaning: "How far price has moved from the New York open compared with its usual range. A mixed move scores zero. A dash means data is missing. This is not a prediction.",
+  },
+  orderBlock: {
+    term: "Order block",
+    meaning: "The range of the last opposite candle before a confirmed break. Blue marks the range. A return means price came back to it. The candles cannot tell us who traded.",
+  },
+  blockEdge: {
+    term: "Zone edge (Z)",
+    meaning: "The edge of the blue band nearest the breakout. It is the upper edge for an upward break and the lower edge for a downward break.",
+  },
+  blockFailure: {
+    term: "Failure level (S1 or R1)",
+    meaning: "A five-minute close at least one tick past the far edge ends the block. S1 is below an upward block and R1 is above a downward block.",
+  },
+  repeatedLevel: {
+    term: "Repeated highs or lows",
+    meaning: "Two confirmed turning points within two ticks of each other. Gold marks the outer price until it is crossed. A line cannot show actual stop orders.",
+  },
   fresh: {
     term: "Fresh zone",
     meaning: "A zone price has not come back to yet. Tested means it has been touched once already.",

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./fixtures";
 
 /* The day's check-by-check activity lives in Trades' folded "Under the hood" since 2026-11-07. */
 async function openActivity(page: Page) {

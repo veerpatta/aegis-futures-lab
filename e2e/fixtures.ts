@@ -1,0 +1,15 @@
+import { test as playwright } from "@playwright/test";
+export { expect, type Page } from "@playwright/test";
+
+// Every UI spec supplies local public rows. Keep the SDK's earlier anonymous
+// session requests local too so an offline run actually reaches those rows.
+export const test = playwright.extend({
+  page: async ({ page }, use) => {
+    await page.route("https://*.neon.tech/**/auth/**", (r) =>
+      new URL(r.request().url()).pathname.endsWith("/token/anonymous")
+        ? r.fulfill({ json: { token: "offline-test-only", expires_at: 2_000_000_000 } })
+        : r.fulfill({ contentType: "application/json", body: "null" }),
+    );
+    await use(page);
+  },
+});

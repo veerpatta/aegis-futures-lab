@@ -1,3 +1,4 @@
+import { ENABLED, summary } from "@/lib/session-strength/model";
 import { NextRequest, NextResponse } from "next/server";
 import { YAHOO_SYMBOLS, isFeedSymbol, FEED_SYMBOLS } from "@/lib/market/contracts";
 import { fetchChart, rawBars } from "@/lib/data/yahoo";
@@ -35,6 +36,9 @@ export async function GET(req: NextRequest) {
     });
     const last = bars[bars.length - 1];
     // The latest ~6.5 hours (390 one-minute bars) is the line a quote draws.
+    // Compute from full minute highs/lows before thinning. No extra upstream poll.
+    const session = ENABLED && (symbol === "MES" || symbol === "MNQ") && quoteOnly
+      ? summary(bars, Math.floor(Date.now() / 1000)) : undefined;
     const shown = quoteOnly ? thinBars(bars.slice(-390)) : bars;
     const price = meta.regularMarketPrice ?? last.close;
     // Yesterday's settle, not the close before the 5-day window (lib/data/daily-change.ts).
@@ -52,6 +56,7 @@ export async function GET(req: NextRequest) {
         fetchedAt: new Date().toISOString(),
         dataTimestamp: new Date(last.time * 1000).toISOString(),
         bars: shown,
+        session,
       },
       {
         headers: {

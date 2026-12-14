@@ -16,6 +16,7 @@ export interface HistoryPayload {
 }
 
 export interface MarketPayload {
+  session?: import("@/lib/session-strength/model").MinuteSummary;
   symbol: string;
   mode: string;
   delayed: boolean;
