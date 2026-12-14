@@ -66,8 +66,9 @@ function SessionBoard({ mes, mnq, now, selected, mode, choose }: Props) {
   const w = useMemo(() => displayWindow(now), [now]);
   const left = useMemo(() => minuteSession(mes?.bars ?? [], now), [mes, now]);
   const right = useMemo(() => minuteSession(mnq?.bars ?? [], now), [mnq, now]);
-  const one = useBaseline("MES", left.reading ? w?.day : undefined);
-  const two = useBaseline("MNQ", right.reading ? w?.day : undefined);
+  const historical = !!w?.closed && !w.expiry;
+  const one = useBaseline("MES", historical || left.reading ? w?.day : undefined, historical ? "replay" : undefined);
+  const two = useBaseline("MNQ", historical || right.reading ? w?.day : undefined, historical ? "replay" : undefined);
   const examples = useMemo(() => ({ MES: practice("MES", ending), MNQ: practice("MNQ", ending) }), [ending]);
   const day = sample ? examples.MES.base.day : w?.day;
   const start = sample ? examples.MES.bars[0].time : w?.start;
@@ -78,25 +79,36 @@ function SessionBoard({ mes, mnq, now, selected, mode, choose }: Props) {
     const daily = symbol === "MES" ? one : two;
     const lastFive = live.bars.at(-1);
     const stale = mode === "session" && !w?.closed && lastFive && now - lastFive.time - 300 > MAX_DELAY;
-    const { bars, base } = sample ? examples[symbol] : { bars: stale ? [] : live.bars, base: daily.base };
+    const archived = historical && !sample;
+    const { bars, base } = sample
+      ? examples[symbol]
+      : { bars: archived ? (daily.base?.bars ?? []) : stale ? [] : live.bars, base: daily.base };
     const prefix =
-      mode === "full" ? live.minutes : through === null ? bars : bars.filter((b) => b.time + 300 <= through);
-    const r = mode === "full" ? live.reading : readMove(prefix, 300);
+      mode === "full" && !archived
+        ? live.minutes
+        : through === null
+          ? bars
+          : bars.filter((b) => b.time + 300 <= through);
+    const r = mode === "full" && !archived ? live.reading : readMove(prefix, 300);
     const score = strength(r, base);
     const reason =
-      !sample && live.issue
-        ? problem[live.issue]
-        : stale
-          ? "Waiting for a fresh close"
-          : !r
-            ? "No closed candles"
-            : base === undefined
-              ? "Measuring…"
-              : base === null
-                ? "Range unavailable"
-                : !base.mean
-                  ? `${base.count} of 25 days`
-                  : "";
+      archived && !base
+        ? base === null
+          ? "Close unavailable"
+          : "Loading close…"
+        : !sample && !archived && live.issue
+          ? problem[live.issue]
+          : stale
+            ? "Waiting for a fresh close"
+            : !r
+              ? "No closed candles"
+              : base === undefined
+                ? "Measuring…"
+                : base === null
+                  ? "Range unavailable"
+                  : !base.mean
+                    ? `${base.count} of 25 days`
+                    : "";
     return { symbol, r, score, reason, bars, prefix, base, retry: daily.retry };
   });
   const row = selected === "MES" ? rows[0] : rows[1];
@@ -118,7 +130,8 @@ function SessionBoard({ mes, mnq, now, selected, mode, choose }: Props) {
         </span>
       </div>
       <div className={s.sub}>
-        {day && dayKeyLabel(day)} · {mode === "full" ? "1 min" : "5 min"} · {zone}
+        {day && dayKeyLabel(day)} · {historical && !sample ? "5 min archive" : mode === "full" ? "1 min" : "5 min"} ·{" "}
+        {zone}
         {comparison && (
           <>
             {" "}
@@ -171,10 +184,10 @@ function SessionBoard({ mes, mnq, now, selected, mode, choose }: Props) {
         <p className={s.caution}>{a.r.through < b.r.through ? "MES" : "MNQ"} is behind. Waiting for matching closes.</p>
       )}
       {rows
-        .filter((r) => r.base === null && r.r)
+        .filter((r) => r.base === null && (r.r || historical))
         .map((r) => (
           <button type="button" key={r.symbol} onClick={r.retry} className={s.action}>
-            Retry {r.symbol} range
+            Retry {r.symbol} {historical ? "close" : "range"}
           </button>
         ))}
       {mode === "full" ? (

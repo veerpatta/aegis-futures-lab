@@ -136,3 +136,28 @@ describe("compact session APIs", () => {
     expect(mock.from.mock.calls.map((c) => c[0])).toEqual(["experiment_overview", "experiment_trades"]);
   });
 });
+
+describe("completed-session archive", () => {
+  it("returns an identical five-minute close to Today and Chart, with bars only on Chart", async () => {
+    vi.setSystemTime(start * 1000);
+    fakeArchive();
+    const last = "2026-12-11";
+    const req = (view: string) => daily(url("symbol=MES&day=" + last + "&view=" + view));
+    const home = await (await req("close")).json();
+    const chart = await (await req("replay")).json();
+    expect(home.closing).toMatchObject({ through: windowFor(last).end, move: 12 });
+    expect(chart.closing).toEqual(home.closing);
+    expect(home).not.toHaveProperty("bars");
+    expect(chart.bars).toHaveLength(72);
+  });
+  it("refuses an unfinished day, a missing archive and an expiry session", async () => {
+    vi.setSystemTime((start + 600) * 1000);
+    fakeArchive();
+    expect((await daily(url("symbol=MES&day=" + day + "&view=close"))).status).toBe(400);
+    expect(mock.from).not.toHaveBeenCalled();
+    vi.setSystemTime((end + 60) * 1000);
+    expect((await daily(url("symbol=MES&day=" + day + "&view=replay"))).status).toBe(503);
+    vi.setSystemTime((end + 7 * 86400) * 1000);
+    expect((await daily(url("symbol=MES&day=2026-12-18&view=replay"))).status).toBe(400);
+  });
+});

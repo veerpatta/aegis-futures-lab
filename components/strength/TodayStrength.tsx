@@ -25,10 +25,13 @@ function current(quote: MinuteSummary | undefined, w: ReturnType<typeof displayW
 export function TodayStrength({ now }: { now: number }) {
   const quotes = useQuotes();
   const w = useMemo(() => displayWindow(now), [now]);
-  const a = current(quotes.MES?.session, w, now),
-    b = current(quotes.MNQ?.session, w, now);
-  const one = useBaseline("MES", a ? w?.day : undefined),
-    two = useBaseline("MNQ", b ? w?.day : undefined);
+  const historical = !!w?.closed && !w.expiry;
+  const mes = current(quotes.MES?.session, w, now);
+  const mnq = current(quotes.MNQ?.session, w, now);
+  const one = useBaseline("MES", historical || mes ? w?.day : undefined, historical ? "close" : undefined);
+  const two = useBaseline("MNQ", historical || mnq ? w?.day : undefined, historical ? "close" : undefined);
+  const a = historical ? one.base?.closing : mes;
+  const b = historical ? two.base?.closing : mnq;
   const left = strength(a, one.base),
     right = strength(b, two.base);
   const sync = a && b && a.through === b.through;
@@ -40,7 +43,7 @@ export function TodayStrength({ now }: { now: number }) {
       <span>
         {comparison ? (
           <>
-            {w?.closed ? "Last session" : comparison} · MES {describe(left!)} · MNQ {describe(right!)}
+            {w?.closed ? "Last session · 5 min" : comparison} · MES {describe(left!)} · MNQ {describe(right!)}
           </>
         ) : a && b && !sync ? (
           `Waiting for ${a.through < b.through ? "MES" : "MNQ"} to catch up`

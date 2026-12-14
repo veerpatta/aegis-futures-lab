@@ -294,3 +294,44 @@ test("a pre-open decision shows the reason and never loads a later session", asy
   await expect(page.getByText(/No reliable close/)).toBeVisible();
   expect(archives).toEqual([]);
 });
+
+test("after hours uses a single complete archive without mixing in a gappy minute tape", async ({ page }) => {
+  const { histories, errors } = await stub(page);
+  await page.clock.setFixedTime(new Date(iso(start + 73 * 300)));
+  const views: string[] = [];
+  await page.route("**/api/session-strength?*", (r) => {
+    const params = new URL(r.request().url()).searchParams;
+    const view = params.get("view")!;
+    const symbol = params.get("symbol") === "MNQ" ? "MNQ" : "MES";
+    const { bars, base } = practice(symbol, "recovery");
+    const full = bars.concat(bars.map((b) => ({ ...b, time: b.time + 36 * 300 })));
+    views.push(view);
+    return r.fulfill({
+      json: {
+        ...base,
+        source: "yahoo",
+        bars: view === "replay" ? full : undefined,
+        closing: {
+          through: start + 72 * 300,
+          open: bars[0].open,
+          up: Math.max(...bars.map((b) => b.high)) - bars[0].open,
+          down: bars[0].open - Math.min(...bars.map((b) => b.low)),
+          move: bars.at(-1)!.close - bars[0].open,
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  const link = page.locator('a[href="/markets#strength"]');
+  await expect(link).toContainText("Last session · 5 min");
+  expect(histories).toEqual([]);
+  expect(views).toEqual(["close", "close"]);
+  await link.click();
+  const board = page.locator("#strength");
+  await expect(board).toContainText("5 min archive");
+  await expect(board).toContainText("Split");
+  await board.getByRole("button", { name: /Open MES/ }).click();
+  await expect(board.getByRole("slider")).toHaveValue("72");
+  await expect(board).toContainText("+0.75×");
+  expect(errors).toEqual([]);
+});

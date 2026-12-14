@@ -10,6 +10,7 @@ export const test = playwright.extend({
         ? r.fulfill({ json: { token: "offline-test-only", expires_at: 2_000_000_000 } })
         : r.fulfill({ contentType: "application/json", body: "null" }),
     );
+    await page.route("**/api/session-strength?*", (r) => r.fulfill({ status: 503 }));
     await use(page);
   },
 });

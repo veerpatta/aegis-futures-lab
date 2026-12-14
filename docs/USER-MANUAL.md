@@ -58,7 +58,7 @@ Any word with a dotted underline can be tapped for a short meaning. Close a shee
 
 On **Today**, tap the comparison under the two markets. On **Chart**, MES is the S&P 500 micro and MNQ is the Nasdaq micro. Both use delayed prices. A higher score only describes a bigger move relative to that market’s own range.
 
-The usual window runs from 09:30 to 15:30 in New York and ends sooner on short days. Aegis waits for five minutes, then checks closed minutes. It compares the markets only at matching times. A gap, a contract change or a delay over 20 minutes can hide the reading. After hours, look for the last session label.
+The usual window runs from 09:30 to 15:30 in New York and ends sooner on short days. Aegis waits for five minutes, then checks closed minutes. It compares the markets only at matching times. A gap, a contract change or a delay over 20 minutes can hide the reading. After hours, the last session uses a complete set of archived five-minute candles. Missing candles keep the score hidden.
 
 **Read the score.** A move of +0.75× means price is up three quarters of a usual range from the open. The usual range is the average high minus low across at least 25 complete sessions in the prior 50 calendar days. To count, one side must travel more than twice as far from the open as the other, and the close must stay on that side. Mixed means zero. A dash means no reading.
 
