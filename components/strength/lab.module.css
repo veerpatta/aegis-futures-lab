@@ -1,0 +1,329 @@
+.fold {
+  scroll-margin-top: 88px;
+  background: radial-gradient(ellipse at top right, rgba(70, 147, 247, 0.09), transparent 45%), var(--bg-raised);
+  border-color: var(--border-live);
+}
+.fold > summary {
+  color: var(--text);
+  font-size: 15px;
+}
+.lab {
+  font-variant-numeric: tabular-nums;
+  line-height: 1.48;
+  font-size: 14px;
+  min-width: 0;
+  padding-bottom: 6px;
+  overflow-wrap: anywhere;
+}
+.lab p {
+  margin: 10px 0;
+  color: var(--text-dim);
+}
+.lab h3 {
+  margin: 6px 0;
+  font: 650 19px/1.2 var(--font-display);
+  letter-spacing: -0.025em;
+}
+.lab small,
+.lab .hint {
+  font: 450 12.5px/1.45 var(--font-sans);
+  color: var(--text-dim);
+}
+.lab small {
+  display: block;
+}
+.lab .amber,
+.lab p.amber {
+  color: var(--amber);
+}
+.line,
+.periods,
+.tabs,
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.line {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  min-height: 36px;
+}
+.lab button,
+.lab select,
+.lab summary {
+  min-height: 44px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.tabs {
+  padding: 4px;
+  gap: 3px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-inset);
+  border-radius: var(--radius-btn);
+}
+.tabs button,
+.periods button,
+.link {
+  border: 0;
+  background: transparent;
+  color: var(--text-dim);
+  font: 600 14px/1.3 var(--font-sans);
+  padding: 6px;
+}
+.tabs button,
+.periods button {
+  border-radius: 11px;
+}
+.tabs button {
+  flex: 1 1 0;
+}
+.tabs button[aria-pressed="true"] {
+  background: #183558;
+  color: #def0ff;
+  box-shadow: inset 0 0 0 1px var(--blue-line);
+}
+.periods {
+  gap: 3px;
+}
+.periods button[aria-pressed="true"] {
+  color: var(--blue);
+  background: var(--blue-soft);
+}
+.link {
+  color: var(--blue);
+}
+.duo,
+.columns,
+.totals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-block: 10px;
+}
+.tile,
+.banner {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-tile);
+  padding: 14px;
+  min-width: 0;
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tile .line {
+  min-height: 22px;
+}
+.tile > .line strong {
+  letter-spacing: 0.04em;
+  font-size: 15px;
+}
+.tile > small:last-child {
+  margin-top: auto;
+}
+.direction {
+  min-width: 0;
+}
+.direction b {
+  font: 660 clamp(21px, 5.3vw, 28px)/1.2 var(--font-display);
+  letter-spacing: -0.035em;
+}
+.direction small {
+  color: inherit;
+}
+.lab [data-sign="1"] {
+  color: var(--green);
+}
+.lab [data-sign="-1"] {
+  color: var(--red);
+}
+.plot {
+  width: 100%;
+  display: block;
+  margin: 6px 0 0;
+  height: 60px;
+}
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--border-strong);
+  padding-top: 9px;
+}
+.facts span {
+  display: flex;
+  justify-content: space-between;
+  gap: 2px 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.facts span strong {
+  font-size: 14px;
+  color: var(--text);
+}
+.more,
+.trade {
+  border-top: 1px solid var(--border-strong);
+  padding: 4px 0;
+}
+.more summary {
+  padding: 11px 0;
+  color: var(--blue);
+  font-weight: 560;
+}
+.trade summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  list-style: none;
+  padding: 7px 0;
+}
+.trade summary::-webkit-details-marker {
+  display: none;
+}
+.trade summary::after {
+  content: "+";
+  color: var(--blue);
+  font-size: 22px;
+}
+.trade[open] summary::after {
+  content: "−";
+}
+.end {
+  margin-left: auto;
+  text-align: right;
+}
+.expand {
+  padding: 10px;
+  background: var(--bg-inset);
+  border-radius: 12px;
+}
+.columns {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  text-align: center;
+}
+.totals {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  text-align: center;
+}
+.columns span,
+.totals span {
+  font-size: 12px;
+  color: var(--text-dim);
+  background: var(--bg-lifted);
+  padding: 12px 4px;
+  border-radius: 10px;
+}
+.totals b,
+.columns b {
+  display: block;
+  font: 620 19px/1.45 var(--font-display);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.expand .columns b {
+  font-size: 14px;
+}
+.columns i {
+  display: block;
+  width: 88%;
+  border-radius: 5px;
+  background: var(--border-strong);
+  height: 4px;
+  margin: 7px auto 0;
+}
+.columns i i {
+  background: var(--blue);
+  margin: 0;
+}
+.cash {
+  font-size: 19px;
+}
+.controls {
+  gap: 10px;
+  align-items: end;
+  margin-block: 14px;
+}
+.controls label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  flex: 1 1 35%;
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.controls label:last-child {
+  flex-basis: 65%;
+}
+.controls select {
+  font: 550 14px var(--font-sans);
+  padding: 7px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  border-radius: 10px;
+  border: 1px solid var(--border-live);
+  min-width: 0;
+  width: 100%;
+}
+@media (max-width: 540px) {
+  .tile,
+  .banner {
+    padding: 11px;
+  }
+  .duo,
+  .totals,
+  .columns {
+    gap: 6px;
+  }
+  .tabs button,
+  .periods button,
+  .link {
+    font-size: 13px;
+    padding: 6px 4px;
+  }
+  .facts span {
+    flex-direction: column;
+  }
+  .cash {
+    font-size: 16px;
+  }
+  .tile small,
+  .columns small {
+    font-size: 12px;
+  }
+  .expand {
+    padding: 8px;
+  }
+  .expand .columns b {
+    font-size: 12px;
+    letter-spacing: -0.2px;
+  }
+  .tile .line {
+    gap: 3px 5px;
+  }
+}
+@media (max-width: 375px) {
+  .tile {
+    padding: 9px;
+  }
+  .tabs button {
+    font-size: 12px;
+  }
+  .expand .columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .totals span {
+    font-size: 11px;
+  }
+  .controls select {
+    font-size: 13px;
+    padding: 5px;
+  }
+}

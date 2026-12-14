@@ -335,3 +335,115 @@ test("after hours uses a single complete archive without mixing in a gappy minut
   await expect(board).toContainText("+0.75×");
   expect(errors).toEqual([]);
 });
+
+test("paper lab separates sessions, the twin and the trade ledger on a private phone", async ({ page }) => {
+  const { errors } = await stub(page, "IST");
+  await page.setViewportSize({ width: 320, height: 820 });
+  let calls = 0;
+  const q = {
+    symbol: "MES",
+    period: "day",
+    day: fixture.base.day,
+    through: now - 600,
+    last: 6110,
+    move: 10,
+    score: 0.42,
+    base: 24,
+    count: 34,
+    vwap: 6107,
+    flow: null,
+    zone: { side: 1, near: 6109, far: 6105, visits: 0, failed: false, confirmed: cutoff },
+  };
+  const lab = {
+    updated: now,
+    through: cutoff,
+    strips: ["overnight", "day"].flatMap((period) =>
+      ["MES", "MNQ"].map((symbol) => ({
+        symbol,
+        day: q.day,
+        period,
+        reading: { ...q, symbol, period },
+        status: period === "day" ? "delayed" : "closed",
+        trace: [6100, 6103, 6101, 6110],
+      })),
+    ),
+    edges: [
+      {
+        id: 7,
+        at: cutoff,
+        ref: 6110,
+        side: "SHORT",
+        campaign: 3,
+        symbol: "MES",
+        origin: "prospective",
+        period: "day",
+        net: 15,
+        snapshot: q,
+        originalSkip: true,
+        moves: [1, -2, null, null],
+        held: [true, true, null, null],
+      },
+    ],
+    trial: {
+      campaign: 3,
+      starts: q.day,
+      registered: now - 86400,
+      accepted: 1,
+      covered: 1,
+      skipped: 1,
+      pending: 0,
+      avoided: 0,
+      missed: 1,
+      latest: [],
+      status: "ready",
+      comparison: {
+        original: { net: 15, closed: 1, drawdown: 0, daily: [15] },
+        twin: { net: 0, closed: 0, drawdown: 0, daily: [0] },
+        change: -15,
+        days: [q.day],
+      },
+    },
+  };
+  await page.route("**/api/session-strength/lab", (r) =>
+    ++calls === 1 ? r.fulfill({ status: 503 }) : r.fulfill({ json: lab }),
+  );
+  await page.goto("/brain");
+  const panel = page.locator("#paper-lab");
+  await expect(panel).toBeVisible();
+  expect(calls).toBe(0);
+  await panel.locator("summary").first().click();
+  await panel.getByRole("button", { name: "Try again" }).click();
+  await expect(panel).toContainText("Above VWAP");
+  await expect(panel).toContainText("IST");
+  await panel.getByRole("button", { name: "Overnight" }).click();
+  await expect(panel).toContainText("Starts when Aegis");
+  await panel.getByText(/Order flow ·/).click();
+  await expect(panel).toContainText("Feed needed");
+  await fits(page);
+  await panel.getByRole("button", { name: "Twin bot" }).click();
+  await panel.getByRole("button", { name: "Compare both accounts" }).click();
+  await expect(panel).toContainText("1 win missed");
+  await expect(panel).not.toContainText("$");
+  await panel.getByRole("button", { name: "Edge report" }).click();
+  await panel.getByRole("combobox", { name: "Market" }).selectOption("MNQ");
+  await expect(panel).toContainText("No closed trades match");
+  await panel.getByRole("combobox", { name: "Market" }).selectOption("MES");
+  await panel.getByRole("combobox", { name: "Group" }).selectOption("Fresh block");
+  await panel.getByRole("button", { name: "Review these trades" }).click();
+  await panel.getByText("MES short").click();
+  await expect(panel).toContainText("+1.00");
+  await expect(panel).toContainText("Held");
+  await panel.getByRole("button", { name: /Original daytime rule/ }).click();
+  await expect(panel).toContainText("••••");
+  await expect(panel).not.toContainText("$");
+  await fits(page);
+  expect(errors).toEqual([]);
+});
+
+test("paper lab direct link opens a safe waiting state before the first publication", async ({ page }) => {
+  await stub(page);
+  await page.route("**/api/session-strength/lab", (r) => r.fulfill({ json: { status: "waiting" } }));
+  await page.goto("/brain#paper-lab");
+  await expect(page.locator("#paper-lab")).toContainText("Waiting for the first market update");
+  await fits(page);
+});

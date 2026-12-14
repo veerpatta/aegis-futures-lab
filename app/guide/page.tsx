@@ -156,6 +156,15 @@ export default function GuidePage() {
         <p>Open <b>Learn → Session strength</b> to see what would have happened if the bot skipped entries when both the score and the first active block disagreed with them. The comparison keeps other skips and the same account limits. It hides results if it cannot reproduce the original fills and costs. This is practice only. Nothing here changes the bot or touches real money.</p>
       </section>}
 
+      {SHOW_SESSION && <section className={styles.card} id="paper-lab">
+        <h2>Paper lab</h2>
+        <p>Open <b>Learn → Paper lab</b> from Today or Chart. MES and MNQ use delayed five-minute prices. Results are for practice. Nothing in this lab places an order or changes the main bot.</p>
+        <p><b>Sessions</b> compares the overnight entry window from {etWindowLabel("02:00", "09:30")} with US daytime from {etWindowLabel("09:30", "15:30")}. Each starts again with its own open, average range, volume and first block. The daytime window ends earlier on short days. The dashed line shows the latest VWAP estimate. Fresh means no return. Several candles inside count as one visit. Another visit requires leaving and coming back. Order flow needs a separate feed of classified trades and displayed quantities.</p>
+        <p><b>Twin bot</b> starts on the first full learner day after registration. It tests skipping a paper entry only when the move, a fresh block and the price relative to VWAP all oppose that entry. It needs a reading saved before the learner recorded the delayed decision. A missed reading leaves the decision alone. Both accounts use the same limits, fills and fees. Results wait for the session to end and the original fills to match. The twin can never take over automatically.</p>
+        <p><b>Edge report</b> looks back across closed paper trades, including replays. Choose a market and group. Each column counts how many trades moved in their original direction out of those with complete prices at 5, 15, 30 or 60 minutes. Open a trade to see points from the decision price. Positive points favor that trade. Prices can keep moving after an exit. Held means no five-minute close broke the block through that checkpoint.</p>
+        <p><b>Original daytime rule</b> removes trades opposed by both session strength and the first active block. It keeps all other trades fixed. This historical estimate can still be available when the full account replay lacks prices.</p>
+      </section>}
+
       <section className={styles.card} id="time-machine">
         <h2>The time machine</h2>
         <p>
@@ -507,7 +516,7 @@ export default function GuidePage() {
       </section>
 
       <p className={styles.foot}>
-        Matches the app as of 2026-12-14 (US session strength, chart replay and the paper comparison). A printable version of this guide lives in
+        Matches the app as of 2026-12-14 (Paper lab, overnight strength, twin bot and Edge report). A printable version of this guide lives in
         the project as{" "}
         <a href="https://github.com/veerpatta/aegis-futures-lab/blob/main/docs/user-manual.pdf" target="_blank" rel="noreferrer">
           docs/user-manual.pdf

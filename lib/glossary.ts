@@ -115,6 +115,18 @@ export const GLOSSARY = {
     term: "Session strength",
     meaning: "How far price has moved from the New York open compared with its usual range. A mixed move scores zero. A dash means data is missing. This is not a prediction.",
   },
+  vwap: {
+    term: "VWAP",
+    meaning: "A volume-weighted average price. Aegis estimates it from each five-minute candle’s high, low and close, giving more weight to candles with higher volume.",
+  },
+  cvd: {
+    term: "Cumulative volume delta",
+    meaning: "The number of contracts bought aggressively minus those sold aggressively since the window opened. This needs trades classified by side.",
+  },
+  bookImbalance: {
+    term: "Book imbalance",
+    meaning: "The difference between displayed bid and ask quantities divided by their sum. Positive means more contracts on the bid side.",
+  },
   orderBlock: {
     term: "Order block",
     meaning: "The range of the last opposite candle before a confirmed break. Blue marks the range. A return means price came back to it. The candles cannot tell us who traded.",

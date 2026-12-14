@@ -70,6 +70,18 @@ The usual window runs from 09:30 to 15:30 in New York and ends sooner on short d
 
 Open **Learn → Session strength** to see what would have happened if the bot skipped entries when both the score and the first active block disagreed with them. The comparison keeps other skips and the same account limits. It hides results if it cannot reproduce the original fills and costs. This is practice only. Nothing here changes the bot or touches real money.
 
+### Paper lab
+
+Open **Learn → Paper lab** from Today or Chart. MES and MNQ use delayed five-minute prices. Results are for practice. Nothing in this lab places an order or changes the main bot.
+
+**Sessions** compares the overnight entry window from 02:00–09:30 ET with US daytime from 09:30–15:30 ET. Each starts again with its own open, average range, volume and first block. The daytime window ends earlier on short days. The dashed line shows the latest VWAP estimate. Fresh means no return. Several candles inside count as one visit. Another visit requires leaving and coming back. Order flow needs a separate feed of classified trades and displayed quantities.
+
+**Twin bot** starts on the first full learner day after registration. It tests skipping a paper entry only when the move, a fresh block and the price relative to VWAP all oppose that entry. It needs a reading saved before the learner recorded the delayed decision. A missed reading leaves the decision alone. Both accounts use the same limits, fills and fees. Results wait for the session to end and the original fills to match. The twin can never take over automatically.
+
+**Edge report** looks back across closed paper trades, including replays. Choose a market and group. Each column counts how many trades moved in their original direction out of those with complete prices at 5, 15, 30 or 60 minutes. Open a trade to see points from the decision price. Positive points favor that trade. Prices can keep moving after an exit. Held means no five-minute close broke the block through that checkpoint.
+
+**Original daytime rule** removes trades opposed by both session strength and the first active block. It keeps all other trades fixed. This historical estimate can still be available when the full account replay lacks prices.
+
 ### The time machine
 
 Open any bot trade and tap **Time machine** for the honest odds before that trade. It replays the rest of that trading day 10,000 times. Each replay is built from the bot's own delayed 5-minute prices at the same time of day on the 59 full trading days before the trade. It never uses that day's prices or later ones.
@@ -276,6 +288,9 @@ iPhone: open the site in Safari, tap Share, then Add to Home Screen. Android: op
 | **Reward to risk** | How far the target is compared with the stop. 1.5 : 1 means the possible gain is one and a half times the possible loss. |
 | **Zone** | A price area where strong buying or selling showed up before. Buy areas sit below price, sell areas above it. |
 | **Session strength** | How far price has moved from the New York open compared with its usual range. A mixed move scores zero. A dash means data is missing. This is not a prediction. |
+| **VWAP** | A volume-weighted average price. Aegis estimates it from each five-minute candle’s high, low and close, giving more weight to candles with higher volume. |
+| **Cumulative volume delta** | The number of contracts bought aggressively minus those sold aggressively since the window opened. This needs trades classified by side. |
+| **Book imbalance** | The difference between displayed bid and ask quantities divided by their sum. Positive means more contracts on the bid side. |
 | **Order block** | The range of the last opposite candle before a confirmed break. Blue marks the range. A return means price came back to it. The candles cannot tell us who traded. |
 | **Zone edge (Z)** | The edge of the blue band nearest the breakout. It is the upper edge for an upward break and the lower edge for a downward break. |
 | **Failure level (S1 or R1)** | A five-minute close at least one tick past the far edge ends the block. S1 is below an upward block and R1 is above a downward block. |
@@ -314,4 +329,4 @@ iPhone: open the site in Safari, tap Share, then Add to Home Screen. Android: op
 
 ---
 
-*Manual version: matches the app as of 2026-12-14 (US session strength, chart replay and the paper comparison). If the app has changed since, the in-app Guide is the source of truth.*
+*Manual version: matches the app as of 2026-12-14 (Paper lab, overnight strength, twin bot and Edge report). If the app has changed since, the in-app Guide is the source of truth.*
