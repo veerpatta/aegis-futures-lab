@@ -16,5 +16,7 @@ test("quality uses actual closes, including losses, and groups simultaneous exit
   expect(quality(rows,10000)).toMatchObject({net:-1,profitFactor:5/6,streak:1,fall:6});
   expect(quality([],10000)).toBeNull();
   expect(conditions(rows)).toEqual([]);
-  expect(journal({action:"take",position_status:"closed",net:-1,exit_reason:"stop",provenance:"prospective",reason:"taken"}).label).toContain("limit");
+  expect(journal({action:"take",position_status:"closed",net:-1,exit_reason:"stop",provenance:"prospective",reason:"taken"}).why).toContain("worse than planned");
+  expect(journal({action:"skip",position_status:null,net:null,provenance:"prospective",reason:"model-skip",
+    shadow_qty:1,shadow_status:"closed",shadow_net_per_contract:-5,shadow_ambiguous:true}).label).toBe("Execution uncertainty");
 });

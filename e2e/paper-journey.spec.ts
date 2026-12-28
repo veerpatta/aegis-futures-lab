@@ -28,7 +28,7 @@ const current = {
   recent_decisions: [{ ...overview.recent_decisions[0], id: 7, position_status: "closed", net: -18.4 }],
 };
 
-type State = "normal" | "expired" | "lock" | "stale" | "missing" | "partial" | "cold" | "error" |
+type State = "normal" | "pausedClock" | "expired" | "lock" | "stale" | "missing" | "partial" | "cold" | "error" |
   "none" | "watch" | "delivery" | "noApproval" | "newRule" | "duplicate" | "short" | "noScores";
 const refresh = (page: Page) => page.evaluate(() => { window.dispatchEvent(new Event("aegis:refresh")); });
 async function setup(page: Page, width = 360, initial: State = "normal") {
@@ -48,18 +48,23 @@ async function setup(page: Page, width = 360, initial: State = "normal") {
     const reply = (json: unknown[], count = json.length) => r.fulfill({ json,
       headers: { "Access-Control-Expose-Headers": "Content-Range", "Content-Range": `0-${json.length - 1}/${count}` } });
     switch (table) {
+      case "paper_health":
       case "experiment_overview": {
         if (state === "none") return reply([]);
         if (state === "error") return r.fulfill({ status: 403, json: {} });
         if (state === "partial") return reply([{ ...current, account: { equity: 0 } }]);
-        const health = state === "expired" ? { ...paper_health, window: { start: unix(21), end: unix(11) } } :
+        const health = state === "pausedClock" ? {...paper_health,paused:true,window:null} : state === "expired" ? { ...paper_health, window: { start: unix(21), end: unix(11) } } :
           state === "watch" ? { ...paper_health, watchSlot: unix(21) } :
           state === "delivery" ? { ...paper_health, failedStage: "delivery" } :
           state === "noApproval" ? null : paper_health;
-        const account = { ...current.account, day_halted: false, stale_symbols: state === "stale" ? ["MES"] : [],
+        if(table==="paper_health"){
+          expect(q.get("select")).toBe("summary");
+          return reply(health?[{summary:health}]:[]);
+        }
+        const account = { ...current.account, day_halted: false, stale_symbols: state === "stale" || state==="pausedClock" ? ["MES"] : [],
           locked_at: state === "lock" ? iso(3) : null };
         const model = state === "newRule" ? { ...current.model, kind: "logit", version_id: subject } : current.model;
-        return reply([{ ...current, model, account, paper_health: health }]);
+        return reply([{ ...current, model, account, paper_health: process.env.NEXT_PUBLIC_AEGIS_HEALTH_VIEW==="on"?undefined:health }]);
       }
       case "experiment_learning": return reply([reviewed]);
       case "experiment_runs": return reply([tick]);
@@ -197,7 +202,7 @@ test("cold start, outage, limits, expired permission, invalid read, retry and ve
   await shot(page, "expired");
   for (const [state, title] of [
     ["watch", "Waiting for independent confirmation"], ["delivery", "The alert could not be delivered"],
-    ["stale", "Prices are out of date"], ["lock", "Practice account locked"],
+    ["pausedClock","Scheduled checks paused"], ["stale", "Prices are out of date"], ["lock", "Practice account locked"],
     ["noApproval", "Schedule unverified"], ["partial", "Update unavailable"], ["normal", "No new learner decision"], ["error", "Update unavailable"],
   ] as const) {
     // Wait for this read, even when two different failures share the same

@@ -34,14 +34,14 @@ export function daySplit(rows: DayRow[], count: number | null, t: ExpOverview["t
 }
 
 type Detail = Pick<ExpTradeRow,"action"|"position_status"|"net"|"provenance"|"reason"> &
-  Partial<Pick<ExpTradeRow,"exit_reason"|"ambiguous"|"gross"|"stale"|"shadow_status"|"shadow_net_per_contract"|"shadow_qty">>;
+  Partial<Pick<ExpTradeRow,"exit_reason"|"ambiguous"|"shadow_ambiguous"|"gross"|"stale"|"shadow_status"|"shadow_net_per_contract"|"shadow_qty">>;
 export function journal(r: Detail) {
   const timing = r.provenance==="replay" ? "Replayed from older prices." :
     r.provenance==="prospective" ? "Recorded on time for the delayed feed." :
     r.provenance==="synthetic" ? "Test only." : "Outside confirmed timing.";
   const note=(label:string, why:string)=>({label,why,timing});
   if (r.stale || !Object.hasOwn(names,r.provenance)) return note("Check the data","A price was stale or the timing was unknown.");
-  if (r.ambiguous) return note("Execution uncertainty","The order of price movements was unclear. The assumed fill matters.");
+  if (r.ambiguous || (r.action==="skip" && r.shadow_ambiguous)) return note("Execution uncertainty","The order of price movements was unclear. The assumed fill matters.");
   if (r.action==="skip") {
     const filled=r.shadow_status==="closed" && (r.shadow_qty??0)>0 && Number.isFinite(r.shadow_net_per_contract);
     if (!filled) return note("Insufficient evidence","A completed hypothetical fill is missing.");
@@ -52,7 +52,7 @@ export function journal(r: Detail) {
   if (r.position_status!=="closed" || !Number.isFinite(r.net)) return note("Insufficient evidence","No settled result to judge.");
   if (r.net!<0 && Number.isFinite(r.gross) && r.gross!>=0) return note("Costs mattered","The fill result turned negative after fees.");
   if (r.net!<0 && r.exit_reason==="stop" && r.reason==="taken")
-    return note("Loss at the planned limit","The recorded stop ended this trade. A planned loss alone is no sign of a mistake.");
+    return note("Stop triggered","A stop ended this trade. Prices can jump past it, so the fill can be worse than planned. A loss alone does not show a mistake.");
   return r.net!<0 ? note("Ordinary loss","One loss cannot establish a recurring problem.") :
     note("Finished as recorded","A single result cannot prove a better rule.");
 }

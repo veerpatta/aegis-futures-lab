@@ -26,6 +26,7 @@ for (const width of [360, 390, 430, 1440]) for (const mode of ["scanning", "open
     await page.route("**/api/ai/**", (r) => r.fulfill({ json: { available: false, updatedAt: null, studies: [] } }));
     await page.route("https://*.neon.tech/**/rest/v1/**", (r) => {
       const path = new URL(r.request().url()).pathname;
+      if (path.endsWith("/paper_health")) return r.fulfill({json:[{summary:paper_health}]});
       if (path.endsWith("/engine_runs")) return r.fulfill({ json: [engine] });
       if (path.endsWith("/experiment_runs")) return r.fulfill({ json: [tick] });
       if (path.endsWith("/experiment_source_batches")) return r.fulfill({ json: [batch] });

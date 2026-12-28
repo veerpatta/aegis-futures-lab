@@ -121,7 +121,7 @@ Today groups finished results by the New York trading day. Timely means the deci
 
 The website can work while scheduled checks are paused. An old price alone cannot tell you why. Look at System checks in Learn for the last confirmed work. If the next check is unknown, there is no confirmed time to wait for. No action is needed to protect real money.
 
-Open a decision in Trades to see its journal. A planned loss is not automatically a mistake. A skipped idea can show what a separate simulation did. That result never changes the balance.
+Open a decision in Trades to see its journal. A stop can fill at a worse price than planned. A loss alone does not show a mistake. A skipped idea can show what a separate simulation did. That result never changes the balance.
 
 In Learn, open Insights to compare gains, losses, trading days and market conditions. Small groups stay inconclusive. Weekly evidence separates when decisions were made from when trades finished. Hide money figures to hide the comparisons.
 

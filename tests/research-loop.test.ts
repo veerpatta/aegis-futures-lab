@@ -30,7 +30,7 @@ it("archive adapter excludes late labels and refuses revisions, duplicates and p
     return {day,start:group[0].bars.MES[0].time,end:group.at(-1)!.at+1};
   }),rows:b.decisions.filter(d=>d.features).map(d=>{
     const l=labels.find(x=>x.key===d.key);
-    return {decision:d,recorded:d.decidedAt,plan:b.plans.get(d.key)??"unknown",label:l?{...l,availableAt:b.availability.get(d.key)!}:null};
+    return {decision:d,recorded:d.observedAt??d.decidedAt,plan:b.plans.get(d.key)??"unknown",label:l?{...l,availableAt:b.availability.get(d.key)!}:null};
   })};
   const pin=stableHash(a);
   const r=historical(a,pin);
@@ -44,6 +44,15 @@ it("archive adapter excludes late labels and refuses revisions, duplicates and p
   a.rows.push(final);
   expect(()=>historical(a,stableHash(a))).toThrow();
   a.rows.pop();
+  const future=structuredClone(a);
+  const changed=future.rows[0].decision;
+  changed.features!.signal_ts=new Date((changed.infoCutoff+60)*1000).toISOString();
+  changed.snapshotHash=stableHash({idea:changed.idea,features:changed.features});
+  future.rows[0].label=null;
+  expect(()=>historical(future,stableHash(future))).toThrow("Invalid decision");
+  const late=structuredClone(a);
+  late.rows[0].recorded=late.rows[0].decision.observedAt!-1;
+  expect(()=>historical(late,stableHash(late))).toThrow("Invalid decision");
   final.decision.infoCutoff=final.decision.decidedAt+1;
   expect(()=>historical(a,stableHash(a))).toThrow();
 },30000);

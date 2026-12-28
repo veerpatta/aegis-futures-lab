@@ -19,6 +19,7 @@ async function stub(page: Page, hist: unknown[] = [history], audit = false) {
   await page.route("**/api/history?*", (r) => r.fulfill({ json: { bars: [] } }));
   await page.route("https://*.neon.tech/**/rest/v1/**", (r) => {
     const path = new URL(r.request().url()).pathname;
+    if (path.endsWith("/paper_health")) return r.fulfill({json:[{summary:overview.paper_health}]});
     if (path.endsWith("/engine_runs")) return r.fulfill({ json: [engine] });
     if (path.endsWith("/experiment_runs")) return r.fulfill({ json: [tick] });
     if (path.endsWith("/experiment_source_batches")) return r.fulfill({ json: [batch] });

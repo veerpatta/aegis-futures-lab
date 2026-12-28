@@ -1,24 +1,40 @@
 // Offline only. PGlite is supplied externally and never ships in the app.
 const {PGlite}=require("@electric-sql/pglite");
 const {runOnce}=require("./maintenance.ts");
+const {safeSchedule}=require("../lib/paper-report/status.ts");
+const {slots}=require("../lib/paper-report/slots.ts");
 const fs=require("node:fs"), assert=require("node:assert/strict");
 async function prove(){
  const db=new PGlite(), read=name=>fs.readFileSync("ops/staged/"+name+".sql","utf8");
+ const nowSec=Math.floor(Date.now()/1000);
+ const last=slots(nowSec-5*86400,nowSec-600).at(-1);
+ const slotTs=`to_timestamp(${last})`;
  await db.exec(`create schema aegis_private;create role anonymous;create role authenticated;
  create table aegis_private.scheduler_control(singleton boolean,mode text,build text,active_from timestamptz,active_until timestamptz);
  create table aegis_private.scheduler_watch(singleton boolean,checked timestamptz,incident jsonb);
  create table aegis_private.scheduler_attempt(id int,build text);
  create table aegis_private.scheduler_health(id int,slot timestamptz,started timestamptz,finished timestamptz,state text,stage text,verified boolean,receipt jsonb);
  insert into aegis_private.scheduler_control values(true,'paused',repeat('a',40),null,null);
- insert into aegis_private.scheduler_watch values(true,now()-interval '20 minutes','{"private":"hidden"}');
+ insert into aegis_private.scheduler_watch values(true,${slotTs},'{"private":"hidden"}');
  insert into aegis_private.scheduler_attempt values(1,repeat('a',40));
- insert into aegis_private.scheduler_health values(1,now()-interval '20 minutes',now()-interval '20 minutes',now()-interval '18 minutes','committed','private',true,
- '{"forward":true,"lab":"ok","backlog":0,"components":[],"before":5,"dataAsOf":10,"requiredThrough":10,"private":"hidden"}');`);
+ insert into aegis_private.scheduler_health values(1,${slotTs},${slotTs},${slotTs}+interval '2 minutes','committed','private',true,
+ '{"source":4,"batch":"engine:4","tick":6,"forward":true,"lab":"ok","backlog":0,"components":[],"before":5,"dataAsOf":10,"requiredThrough":10,"private":"hidden"}');`);
+ await db.exec(`insert into aegis_private.scheduler_attempt select i,repeat('a',40) from generate_series(2,5) i;
+ insert into aegis_private.scheduler_health
+ select i,slot-d,started-d,finished-d,'committed',stage,verified,receipt||patch
+ from aegis_private.scheduler_health cross join (values
+ (2,interval '15 minutes','{"backlog":3}'::jsonb),
+ (3,interval '30 minutes','{"stopped":true}'::jsonb),
+ (4,interval '45 minutes','{"before":10}'::jsonb),
+ (5,interval '60 minutes','{"requiredThrough":12}'::jsonb)) as t(i,d,patch) where id=1;`);
  await db.exec(read("paper-health"));
  for(const role of ["anonymous","authenticated"]){
   await db.exec("set role "+role);
   const row=(await db.query("select summary from public.paper_health")).rows[0].summary;
   assert(row.paused && row.incident && !JSON.stringify(row).includes("hidden"));
+  assert.equal(safeSchedule(row,row.asOf)?.verifiedSlot,last);
+  assert.equal(row.failedStage,null);
+  assert.deepEqual(row.observations.map(x=>[x.failed,x.replay]),[[0,3],[0,3]]);
   assert.deepEqual(row.observations.map(x=>x.verified),[1,1]);
   await assert.rejects(db.query("select * from aegis_private.scheduler_control"));
   await assert.rejects(db.query("delete from public.paper_health"));

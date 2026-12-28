@@ -9,7 +9,7 @@ export type RecordRow = Pick<ExpTradeRow,
   "symbol" | "action" | "reason" | "provenance" | "net" | "fees" | "position_status" | "exit_ts" |
   "shadow_status" | "shadow_qty" | "shadow_net_per_contract"> & {
     method?: string | null; regime?: string | null; signal?: string | null;
-    exit_reason?: string | null; ambiguous?: boolean | null; gross?: number | null; stale?: boolean | null;
+    exit_reason?: string | null; ambiguous?: boolean | null; shadow_ambiguous?: boolean | null; gross?: number | null; stale?: boolean | null;
     paused: "true" | "false" | null; frozen: string | null;
   };
 export type Score = { decision_key: string; model_version_id: string; would_take: boolean };

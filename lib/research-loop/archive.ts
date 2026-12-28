@@ -28,8 +28,10 @@ export function historical(a:Archive, pin:string){
     if(!s || keys.has(d.key) || seen.has(d.opportunityKey) || !["MES","MNQ"].includes(d.symbol) ||
       (a.scope==="synthetic" ? d.provenance!=="synthetic" : !["prospective","replay","late"].includes(d.provenance)) ||
       ![d.decidedAt,d.infoCutoff,recorded].every(Number.isSafeInteger) || d.decidedAt<s.start || d.decidedAt>=s.end ||
+      !Number.isSafeInteger(d.observedAt) || d.observedAt!>recorded || d.observedAt!<d.seenAt ||
+      (d.idea.observedAt!==undefined && d.idea.observedAt!==d.observedAt) ||
       recorded<d.decidedAt || recorded>a.cutoff || d.infoCutoff>d.decidedAt || d.idea.signalTs>d.infoCutoff ||
-      d.seenAt>d.decidedAt || d.idea.exitTs!==null || !d.features || d.features.symbol!==d.symbol ||
+      d.seenAt>d.decidedAt || d.idea.exitTs!==null || !d.features || d.features.symbol!==d.symbol || Date.parse(d.features.signal_ts)!==1000*d.idea.signalTs ||
       d.featureVersion!=="exp-features-1" || stableHash({idea:d.idea,features:d.features})!==d.snapshotHash)
       throw Error("Invalid decision");
     keys.add(d.key);seen.add(d.opportunityKey);
