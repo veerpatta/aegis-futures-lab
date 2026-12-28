@@ -11,7 +11,7 @@ import { chat, DEEPSEEK_V41_FLASH, GEMMA_4, KIMI_K26, KIMI_K31_PRO, NEMOTRON_ULT
    has answered once. */
 
 const KEY = "nvapi-" + "h".repeat(40);
-const env = { NVIDIA_API_KEY: KEY };
+const env = { AEGIS_PRIVATE_EVALUATION: 'true', NVIDIA_API_KEY: KEY };
 const T0 = Date.parse("2026-11-09T15:00:00Z");
 const ok = (content: string) => new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 });
 const attempt = (model: string, outcome: ChatAttempt["outcome"], ms = 500): ChatAttempt => ({ model, outcome, status: null, ms });

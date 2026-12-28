@@ -5,7 +5,7 @@ import { chat, FreeAiError, GEMMA_4, isUnavailable, MIN_ATTEMPT_MS, NEMOTRON_ULT
    answer is reported as such, and the single-model judge has its own short
    "not found" memory. */
 
-const env = () => ({ NVIDIA_API_KEY: "nvapi-" + "x".repeat(40) });
+const env = () => ({ AEGIS_PRIVATE_EVALUATION: 'true', NVIDIA_API_KEY: "nvapi-" + "x".repeat(40) });
 const ok = (content: string) => new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 });
 
 beforeEach(() => resetAvailability());

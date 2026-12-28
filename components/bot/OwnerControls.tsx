@@ -50,12 +50,6 @@ export default function OwnerControls() {
       setCurrentPassword(""); setNewPassword(""); setMessage("Password changed. Other sessions were signed out.");
     } catch { setMessage("Password could not be changed. Check your current password and try again."); } finally { setBusy(false); }
   };
-  const checkAi = async () => {
-    setBusy(true); setMessage('');
-    try { setMessage(await requestOneTimeAiCheck(await token())); }
-    catch { setMessage('The AI check could not be completed. Do not retry an uncertain request.'); }
-    finally { setBusy(false); }
-  };
   return <section className={`${styles.research} ${styles.form}`} aria-label="Owner controls">
     <h3>Owner controls</h3><p>Virtual learner only. Pause stops new entries while open trades continue to be managed. Stop waits until open and pending trades are settled. Starting a new campaign keeps earlier results.</p>
     {state && <><p>Campaign: {state.campaign ? `${state.campaign.id} · ${state.campaign.status}` : "none registered"}</p>
@@ -64,8 +58,6 @@ export default function OwnerControls() {
       <button type="button" onClick={()=>void refresh()}>Refresh status</button>
       <ul>{state.commands.map(c=><li key={c.id}>{c.action} · {c.status} · {c.reason}{c.result ? ` · ${c.result}` : ""}</li>)}</ul>
       <form className={styles.form} onSubmit={e=>void changePassword(e)}><h4>Change password</h4><label htmlFor="old-password">Current password</label><input id="old-password" type="password" autoComplete="current-password" required value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)} /><label htmlFor="new-password">New password</label><input id="new-password" type="password" autoComplete="new-password" required minLength={12} value={newPassword} onChange={e=>setNewPassword(e.target.value)} /><button disabled={busy}>Change password</button></form>
-      <p>One-time AI connection check: at most $0.01 on the configured OpenAI account. It uses a fixed test message and does not start automatic AI processing.</p>
-      <button type="button" disabled={busy} onClick={()=>void checkAi()}>Run one-time AI check</button>
     </>}
     {message && <p role="status">{message}</p>}
   </section>;

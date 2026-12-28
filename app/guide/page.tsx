@@ -223,17 +223,18 @@ export default function GuidePage() {
         <p>Both markets shows the Micro S&amp;P 500 and the Micro Nasdaq-100 separately. The worst fall here uses only finished trades in that market. The account also measures open trades. Neither a small sample nor one big winner proves an advantage.</p>
         <p>Under each candidate, compare the last review with the ideas since it was registered. Only timely ideas scored by that version with a usable result can count toward fresh evidence. Replays stay separate. Unseen tests use later sessions held out from training.</p>
         <p>My learning notebook counts usable examples at the last recorded check. A repeat check can reuse the same examples. Possible check times show when a job could be requested. A time alone cannot guarantee delivery. Open the job log for recorded finishes.</p>
-        <p>A separate research test asks whether accounting for each idea’s own target, stop and costs can help. It uses the same estimates of win chance. It has no authority to change a trade or take over the account.</p>
+        <p>The payoff test asks if each idea’s target, stop and costs help make a better choice at the same estimated chance of winning. It has run only on made-up examples. It has no market result and cannot change a trade.</p>
         <h3 id="ai">Optional AI studies</h3>
         <p>The app works with AI off. Its summaries and trade stories come from saved facts. NVIDIA trial inference and AI-written notes are off in the deployed app, including for the owner. No paid model takes their place.</p>
         <p>Earlier studies compare answers with taking every eligible idea, matched random choices and doing nothing. A missing or late answer stays missing. A successful connection test is separate from a scored answer. A study cannot place orders or change the account.</p>
-        <p>The owner can sign in to check the last recorded attempts, valid answers, rest periods and coverage for each study where available. A configured service may be unavailable. Unknown response time stays unknown.</p>
+        <p>In Learn, open Owner sign-in and stored AI checks. Choose Read stored checks to see when each study last tried, when it last answered in time and why it may be resting. The comparison uses one practice contract on the same finished ideas. Missing replies stay out. A saved setup cannot prove the service is working. Unknown response time stays unknown.</p>
+        <h3>How the practice account works</h3>
         <p>
           The learner is the bot&apos;s own <b>virtual {usd(EXP_RISK.capital)}</b> account. After each complete market update, it processes ideas and price bars in market-time order. The simulation stays 30 minutes behind received prices so source checks can finish before it passes an idea. This planned wait is separate from feed delay. It decides after the idea&apos;s bar closes and fills on the next available bar. It only uses prices available at that simulated moment. Skipped ideas are followed too, so it cannot learn only from its own winners.
         </p>
         <ol className={styles.steps}>
           <li>
-            <b>Limits.</b> At most {usd(EXP_RISK.riskPerTrade)} at risk on one trade and {usd(EXP_RISK.totalOpenRisk)}{" "}
+            <b>Limits.</b> The usual limit is {usd(EXP_RISK.riskPerTrade)} on one trade. Campaign 3 allows a single contract up to {usd(SINGLE_MAX)}. The total limit is {usd(EXP_RISK.totalOpenRisk)}{" "}
             across open trades. A {usd(EXP_RISK.dailyLoss)} daily loss stops it until the next session. A{" "}
             {usd(EXP_RISK.maxDrawdown)} drop from its best stops the campaign for good. It never raises risk after a loss,
             and a new campaign keeps the earlier losses on record.
@@ -471,7 +472,7 @@ export default function GuidePage() {
       </section>
 
       <p className={styles.foot}>
-        Matches the app as of 2026-12-28 (Practice account checks, weekly verdict and rule comparisons). A printable version of this guide lives in
+        Matches the app as of 2026-12-28 (Practice checks, weekly verdict, rule comparisons and stored AI checks). A printable version of this guide lives in
         the project as{" "}
         <a href="https://github.com/veerpatta/aegis-futures-lab/blob/main/docs/user-manual.pdf" target="_blank" rel="noreferrer">
           docs/user-manual.pdf

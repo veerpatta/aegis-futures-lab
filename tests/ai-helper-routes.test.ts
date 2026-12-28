@@ -32,6 +32,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   resetAvailability();
   for (const k of Object.keys(process.env)) if (/NVIDIA|NVAPI|KIMI|NGC|NIM_|AEGIS_|AI_DATABASE_URL|OPENAI/.test(k) || process.env[k]?.startsWith("nvapi-")) delete process.env[k];
+  process.env.AEGIS_PRIVATE_EVALUATION = 'true';
   m.oidc.mockResolvedValue({ ok: true, runId: "1", event: "workflow_dispatch" });
   m.runJudge.mockResolvedValue({ decided: 1, invalid: 0, errors: 0, skipped: [], activated: [], probes: [], looks: [] });
   m.runCoach.mockResolvedValue({ tradeNotes: 1, dayNotes: 0, rejected: 0, errors: 0 });
@@ -64,8 +65,9 @@ describe("POST /api/ai/run (GitHub OIDC only)", () => {
     const res = await post();
     const body = await res.json();
     expect(res.status).toBe(200);
-    expect(body).toMatchObject({ status: "ok", keyName: "NVIDIA_API_KEY", judge: { decided: 1 }, coach: { tradeNotes: 1 }, ideas: { waiting: "too-few-finished" } });
+    expect(body).toMatchObject({ status: "ok", judge: { decided: 1 }, coach: { tradeNotes: 1 }, ideas: { waiting: "too-few-finished" } });
     expect(JSON.stringify(body)).not.toContain(KEY);
+    expect(body).not.toHaveProperty("keyName");
     expect(m.runJudge.mock.invocationCallOrder[0]).toBeLessThan(m.runCoach.mock.invocationCallOrder[0]);
     expect(m.runCoach.mock.invocationCallOrder[0]).toBeLessThan(m.runIdeas.mock.invocationCallOrder[0]);
     // The shared health record: DeepSeek (no record yet) rests, and the studies get the check.
@@ -106,11 +108,11 @@ describe("public AI routes carry numbers and names, never text or keys", () => {
     expect(JSON.stringify(body)).not.toContain("never public");
   });
 
-  it("status: names the key's variable, never its value, without calling a model", async () => {
+  it("status: returns only public policy without calling a model", async () => {
     process.env.MY_SAVED_KEY = KEY;
     const body = await (await status()).json();
-    expect(body).toMatchObject({ freeAi: "on", keyFound: true, keyName: "MY_SAVED_KEY", database: false });
-    expect(body.models[0]).toBe("moonshotai/kimi-k3.1-pro");
+    expect(body).toEqual({ freeAi: "off", inference: "disabled", results: "historical-only" });
+    expect(m.query).not.toHaveBeenCalled();
     expect(JSON.stringify(body)).not.toContain(KEY);
   });
 });
@@ -125,15 +127,31 @@ describe("GET /api/ai/owner (owner only)", () => {
     expect(m.calls).not.toHaveBeenCalled();
   });
 
-  it("gives the owner the AI's calls, accepted notes and the ideas' own words", async () => {
+  it("gives the owner only stored aggregates with no calls, notes, texts, raw IDs or keys", async () => {
     process.env.AI_DATABASE_URL = "postgres://x";
-    m.calls.mockResolvedValueOnce([{ decisionKey: "d1", studyId: "s", model: "m", decision: "skip", confidence: 80, reason: "r", calledAt: "t" }]);
-    m.notes.mockResolvedValueOnce([{ kind: "week", subject: "2026-W46", text: "Summary.", model: "m", createdAt: "t" }]);
-    m.ownerIdeas.mockResolvedValueOnce([{ id: "idea-aaaaaaaaaaaa", name: "Skip shorts", why: "w", when: [{ field: "side", op: "=", value: "SHORT" }], proposedAt: "t", model: "m" }]);
+    process.env.NVIDIA_API_KEY = KEY;
     const res = await get();
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(await res.json()).toEqual({ calls: [expect.objectContaining({ decision: "skip" })], notes: [expect.objectContaining({ kind: "week" })], ideas: [expect.objectContaining({ name: "Skip shorts" })] });
+    const body = await res.json();
+    expect(body).toMatchObject({ configured: true, inference: "off" });
+    expect(body.studies).toHaveLength(3);
+    expect(body.studies.every((s: { stats: unknown }) => s.stats === null)).toBe(true);
+    expect(Object.keys(body).sort()).toEqual(["configured", "inference", "studies"]);
+    expect(JSON.stringify(body)).not.toContain(KEY);
+    expect(m.calls).not.toHaveBeenCalled();
+    expect(m.notes).not.toHaveBeenCalled();
+    expect(m.ownerIdeas).not.toHaveBeenCalled();
+    expect(m.query).toHaveBeenCalledTimes(2);
   });
+});
+
+it.each(["preview", "production"])("rejects hosted %s inference even with legacy keys and flags", async (target) => {
+  Object.assign(process.env, { VERCEL_ENV: target, AEGIS_FREE_AI: "on", NVIDIA_API_KEY: KEY, AI_DATABASE_URL: "postgres://x",
+    AEGIS_ALLOW_PAID_AI: "true", OPENAI_API_SECRET: "dummy" });
+  const req = () => new Request("https://aegis.test/api/ai/run", { method: "POST" });
+  expect(await (await run(req())).json()).toEqual({ status: "disabled" });
+  expect((await research(req())).status).toBe(403);
+  for (const mock of [m.runJudge, m.runCoach, m.runIdeas, m.freeResearch, m.reserve, m.query]) expect(mock).not.toHaveBeenCalled();
 });
 
 describe("research on the free provider", () => {

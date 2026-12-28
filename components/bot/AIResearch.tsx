@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { OwnerHealth } from "@/components/ai/OwnerHealth";
+import { useEffect, useState, type FormEvent } from "react";
 import { getNeon } from "@/lib/neon/client";
 import { signInWithPassword } from "@/lib/neon/password-sign-in";
 import page from "@/components/ui/page.module.css";
@@ -81,7 +82,7 @@ export async function requestResearchBudget(token: string, transport: (url: stri
   return usage;
 }
 
-/** Signed-in sessions are rechecked before every paid request. */
+// The deployed screen reads stored counts only. No provider request or generated content.
 export default function AIResearch() {
   const [user, setUser] = useState<User | null>(null);
   const [checking, setChecking] = useState(true);
@@ -92,17 +93,6 @@ export default function AIResearch() {
   const [codeSent, setCodeSent] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [question, setQuestion] = useState("");
-  const [depth, setDepth] = useState<ResearchDepth>("standard");
-  const [result, setResult] = useState<Answer | null>(null);
-  const [budget, setBudget] = useState<Budget | null>(null);
-  const [budgetFailed, setBudgetFailed] = useState(false);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const currentUser = useRef<string | null>(null);
-  const request = useRef(0);
-  const budgetRequest = useRef(0);
-
   useEffect(() => {
     const auth = getNeon().auth;
     let alive = true;
@@ -110,34 +100,13 @@ export default function AIResearch() {
     const update = (candidate: { id: string; email?: string; is_anonymous?: boolean } | null | undefined) => {
       if (!alive) return;
       const next = candidate?.id && candidate.email && !candidate.is_anonymous ? { id: candidate.id, email: candidate.email } : null;
-      if (currentUser.current !== (next?.id ?? null)) {
-        request.current++;
-        setResult(null); setQuestion(""); setDepth("standard"); setError(""); setBusy(false);
-      }
-      currentUser.current = next?.id ?? null;
-      if (next) setPassword("");
+      if (next) { setPassword(""); setEmail(""); setMessage(""); }
       setUser(next); setChecking(false);
     };
     void auth.getSession().then(({ data }) => { if (authVersion === 0) update(data.session?.user); }).catch(() => { if (alive && authVersion === 0) setChecking(false); });
     const { data: { subscription } } = auth.onAuthStateChange((_event, session) => { authVersion++; update(session?.user); });
-    return () => { alive = false; request.current++; subscription.unsubscribe(); };
+    return () => { alive = false; subscription.unsubscribe(); };
   }, []);
-
-  useEffect(() => {
-    let alive = true;
-    const version = ++budgetRequest.current;
-    setBudget(null); setBudgetFailed(false);
-    if (!user) return () => { alive = false; };
-    void (async () => {
-      try {
-        const { data, error: authError } = await getNeon().auth.getSession();
-        if (authError || !data.session?.access_token || data.session.user?.id !== user.id) throw new Error("Session unavailable");
-        const next = await requestResearchBudget(data.session.access_token);
-        if (alive && budgetRequest.current === version) setBudget(next);
-      } catch { if (alive && budgetRequest.current === version) setBudgetFailed(true); }
-    })();
-    return () => { alive = false; };
-  }, [user?.id]);
 
   const sendCode = async () => {
     const value = email.trim();
@@ -158,8 +127,6 @@ export default function AIResearch() {
       const { data, error: authError } = await getNeon().auth.verifyOtp({ email: email.trim(), token: code, type: "email" });
       if (authError) throw authError;
       if (!data.user?.id || !data.user.email || data.user.is_anonymous) throw new Error("No signed-in account");
-      if (currentUser.current !== data.user.id) { request.current++; setResult(null); setQuestion(""); setDepth("standard"); setError(""); }
-      currentUser.current = data.user.id;
       setUser({ id: data.user.id, email: data.user.email });
       setCode(""); setCodeSent(false); setMessage("");
     } catch { setMessage("The code could not be verified. Check it and try again."); }
@@ -171,8 +138,6 @@ export default function AIResearch() {
     setAuthBusy(true); setMessage("");
     try {
       const next = await signInWithPassword(email, password);
-      if (currentUser.current !== next.id) { request.current++; setResult(null); setQuestion(""); setDepth("standard"); setError(""); }
-      currentUser.current = next.id;
       setUser(next); setPassword(""); setCode(""); setCodeSent(false);
     } catch (cause) { setMessage(cause instanceof Error ? cause.message : "Could not sign in. Try again."); }
     finally { setAuthBusy(false); }
@@ -182,36 +147,14 @@ export default function AIResearch() {
     try {
       const { error: authError } = await getNeon().auth.signOut();
       if (authError) throw authError;
-    } catch { setError("Could not sign out. Try again."); }
+    } catch { setMessage("Could not sign out. Try again."); }
   };
 
-  const ask = async (event: FormEvent) => {
-    event.preventDefault();
-    const text = question.trim();
-    if (!text) { setError("Enter a research question."); return; }
-    if (!navigator.onLine) { setError("You are offline. Reconnect before asking."); return; }
-    const id = ++request.current;
-    setBusy(true); setError(""); setResult(null);
-    try {
-      const { data, error: authError } = await getNeon().auth.getSession();
-      const session = data.session;
-      if (authError || !session?.access_token || !session.user?.email || session.user.is_anonymous || session.user.id !== currentUser.current) throw new Error("Sign in again before asking.");
-      const value = await requestResearch(text, session.access_token, fetch, depth);
-      if (id === request.current) {
-        setResult(value);
-        if (typeof value.usage?.remainingUsd === "number" && Number.isFinite(value.usage.remainingUsd) && value.usage.remainingUsd >= 0) { budgetRequest.current++; setBudget(value.usage); setBudgetFailed(false); }
-      }
-    } catch (cause) {
-      if (id === request.current) setError(cause instanceof Error ? cause.message : "Research is unavailable. Try again later.");
-    } finally { if (id === request.current) setBusy(false); }
-  };
 
-  return <section className={`${page.card} ${styles.research}`} aria-label="AI research assistant">
-    <div><h2 className={page.cardTitle}>Ask the AI about your bot</h2><p className={page.paperLine}>Owner only · Virtual money · Research, not trading advice</p></div>
-    <p className={page.note}>Ask about recorded evidence or suggest a new research question. AI can be wrong; a cited record does not prove a claim. It cannot change trades or the bot&apos;s rules.</p>
-    <p className={page.note}>Your question and the bot&apos;s records go to a free AI model on NVIDIA&apos;s servers; paid AI stays off. NVIDIA&apos;s free terms let it use questions to improve its models, so never include passwords, keys or private journal details.</p>
+  return <section className={`${page.card} ${styles.research}`} aria-label="Stored AI checks">
+    <div><h2 className={page.cardTitle}>Stored AI checks</h2><p className={page.paperLine}>Owner only · Practice money · AI off</p></div>
     {checking ? <p className={page.loading}>Checking sign-in…</p> : !user ? <div className={styles.signIn}>
-      <p>Sign in with email to ask the AI. Answers are shown only to the owner.</p>
+      <p>Sign in to read the owner’s stored checks.</p>
       <label>Email <input type="email" autoComplete="email" form={passwordMode ? "research-password-form" : undefined} value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" /></label>
       {passwordMode ? <form id="research-password-form" onSubmit={event => void signInPassword(event)} className={styles.form}>
         <label>Password <input type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} /></label>
@@ -223,26 +166,9 @@ export default function AIResearch() {
       <button type="button" onClick={() => { setPasswordMode(!passwordMode); setPassword(""); setMessage(""); }} disabled={authBusy}>{passwordMode ? "Use email code instead" : "Use password instead"}</button>
       {message && <p role="status" className={page.note}>{message}</p>}
     </div> : <>
-      <p className={page.note}>Signed in as {user.email}. Your questions and answers belong to your account.</p>
       <button type="button" onClick={() => void signOut()}>Sign out</button>
-      <form onSubmit={event => void ask(event)} className={styles.form}>
-        <label htmlFor="aegis-ai-question">Research question</label>
-        <textarea id="aegis-ai-question" value={question} onChange={e => setQuestion(e.target.value)} maxLength={2000} rows={4} placeholder="Why are the source methods paused?" disabled={busy} />
-        <fieldset disabled={busy}>
-          <legend>Research depth</legend>
-          <label><input type="radio" name="research-depth" value="standard" checked={depth === "standard"} onChange={() => setDepth("standard")} /> Standard</label>{" "}
-          <label><input type="radio" name="research-depth" value="deep" checked={depth === "deep"} onChange={() => setDepth("deep")} /> Deeper (slower)</label>
-          <p className={page.note}>Deeper answers take longer. The free service is sometimes busy; if it is, try again in a few minutes.</p>
-        </fieldset>
-        <div className={styles.actions}><span className={page.dim}>{question.length}/2000</span><button type="submit" disabled={busy || !question.trim()}>{busy ? "Checking evidence…" : "Ask assistant"}</button></div>
-      </form>
-      {error && <p role="alert" className={page.warning}>{error}</p>}
-      {result && <article className={styles.response} aria-live="polite"><h3 className={page.cardTitle}>Research response</h3><p className={styles.answer}>{result.answer}</p>
-        {result.citations.length > 0 ? <><h4>Records referenced</h4><ul>{result.citations.map((c, i) => <li key={`${c.id}-${i}`}>{c.label ? `${c.label} · ` : ""}{c.id}</li>)}</ul></> : <p className={page.note}>No validated records were supplied with this response.</p>}
-        <p className={page.note}>References identify supplied records; they do not guarantee the answer is correct.</p>
-      </article>}
-      <p className={page.note}>{budget ? formatBudget(budget) : budgetFailed ? "Usage status is unavailable just now." : "Checking usage…"}</p>
-      <p className={page.note}>The AI&apos;s second opinion on each idea, and how it scores, is on the Learn screen.</p>
+      {message && <p role="status">{message}</p>}
+      <OwnerHealth key={user.id} userId={user.id} />
     </>}
   </section>;
 }

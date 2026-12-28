@@ -115,7 +115,7 @@ Under each candidate, compare the last review with the ideas since it was regist
 
 My learning notebook counts usable examples at the last recorded check. A repeat check can reuse the same examples. Possible check times show when a job could be requested. A time alone cannot guarantee delivery. Open the job log for recorded finishes.
 
-A separate research test asks whether accounting for each idea’s own target, stop and costs can help. It uses the same estimates of win chance. It has no authority to change a trade or take over the account.
+The payoff test asks if each idea’s target, stop and costs help make a better choice at the same estimated chance of winning. It has run only on made-up examples. It has no market result and cannot change a trade.
 
 ### Optional AI studies
 
@@ -123,11 +123,13 @@ The app works with AI off. Its summaries and trade stories come from saved facts
 
 Earlier studies compare answers with taking every eligible idea, matched random choices and doing nothing. A missing or late answer stays missing. A successful connection test is separate from a scored answer. A study cannot place orders or change the account.
 
-The owner can sign in to check the last recorded attempts, valid answers, rest periods and coverage for each study where available. A configured service may be unavailable. Unknown response time stays unknown.
+In Learn, open Owner sign-in and stored AI checks. Choose Read stored checks to see when each study last tried, when it last answered in time and why it may be resting. The comparison uses one practice contract on the same finished ideas. Missing replies stay out. A saved setup cannot prove the service is working. Unknown response time stays unknown.
+
+### How the practice account works
 
 The learner is the bot's own **virtual $10,000** account. After each complete market update, it processes ideas and price bars in market-time order. The simulation stays 30 minutes behind received prices so source checks can finish before it passes an idea. This planned wait is separate from feed delay. It decides after the idea's bar closes and fills on the next available bar. It only uses prices available at that simulated moment. Skipped ideas are followed too, so it cannot learn only from its own winners.
 
-1. **Limits.** At most $100 at risk on one trade and $200 across open trades. A $400 daily loss stops it until the next session. A $2,000 drop from its best stops the campaign for good. It never raises risk after a loss, and a new campaign keeps the earlier losses on record.
+1. **Limits.** The usual limit is $100 on one trade. Campaign 3 allows a single contract up to $150. The total limit is $200 across open trades. A $400 daily loss stops it until the next session. A $2,000 drop from its best stops the campaign for good. It never raises risk after a loss, and a new campaign keeps the earlier losses on record.
 2. **Honest fills.** An order fills on the next price after the decision, with costs on both sides. A bar that touches both stop and target counts as the stop. A gap through the stop fills at the worse price. If the next market period has no price, the order waits; the app never invents a price. It can fill fewer contracts if risk is higher at the opening price. Filled trades show the actual size. Waiting and cancelled orders are labelled separately.
 3. **Nightly.** Finished trades go into a numbered learning record. Nothing is learned from a single loss.
 4. **Weekly.** It may test up to 3 new model versions from a fixed list, side by side with the current one on the same fresh ideas. A new version takes over only after 150 results it never trained on, 20 fresh trading days, 60 fresh ideas and two passing reviews at least 6 days apart. Each review needs at least 10 new results. A candidate must beat the current rule, doing nothing and matched random choices after costs. Its estimates of win chances, risk of a large fall and result at double costs must also pass. The previous version is kept for rollback.
@@ -299,4 +301,4 @@ iPhone: open the site in Safari, tap Share, then Add to Home Screen. Android: op
 
 ---
 
-*Manual version: matches the app as of 2026-12-28 (Practice account checks, weekly verdict and rule comparisons). If the app has changed since, the in-app Guide is the source of truth.*
+*Manual version: matches the app as of 2026-12-28 (Practice checks, weekly verdict, rule comparisons and stored AI checks). If the app has changed since, the in-app Guide is the source of truth.*

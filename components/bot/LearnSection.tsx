@@ -148,7 +148,7 @@ export default function LearnSection() {
 
           <div className={page.sectionHead}>
             <h2>
-              <span style={{ color: "var(--violet)" }} aria-hidden>✦</span> AI helper
+              <span style={{ color: "var(--violet)" }} aria-hidden>✦</span> Past AI studies
             </h2>
             <Link href="/guide#ai">How it works →</Link>
           </div>

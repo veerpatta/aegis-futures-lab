@@ -1,4 +1,18 @@
-# Free AI helper (NVIDIA)
+# Optional AI studies
+
+## Current policy as of 28 December 2026
+
+Vercel preview and production, other recognized hosted environments and production builds have trial inference and paid AI disabled. Old switches and stored keys cannot enable them. The AI helper, diagnostic, research and shadow study may not invoke a provider here. The public policy route exposes no credential inventory. The public scoreboard and app summaries use historical numeric comparisons and deterministic wording only.
+
+Learn → Owner sign-in and stored AI checks → Read stored checks makes one explicit read of the restricted route. Each read verifies the signed subject and current database authorization. There is no polling of owner data or new storage. The database returns only registration-level counts and timing, with no text from models. Model, prompt, feature version and registration hash must agree. The denominator counts each learner decision recorded after the start once. The numerator requires one valid decision recorded within the registered two hours. Only completed executable one-contract outcomes appear in paired totals. Unknown latency stays unknown. A claim, probe, invalid answer or error cannot increase coverage.
+
+Private evaluation is separate and off by default. It requires a non-hosted environment with explicit permission and the private evaluation switch. Do not use this release to enable it. A scored response must come from the single registered model. Missing model cooldowns are 6 hours, 24 hours, 72 hours and then 7 days. Waiting studies may attempt one recovery under their existing six-hour claim and original call cap, only when due. A throttle stops the chain, honors Retry-After in process and pauses all models on the shared health book. No new cron, higher quota, key rotation, paid substitute or outcome write is part of the web upgrade. Use mocks for tests.
+
+## Historical design
+
+The notes below describe the earlier November design and operational history. The policy above supersedes the old activation, probing, public status and display instructions.
+
+### November design for the trial helper
 
 The bot itself never needs AI: its engine, virtual account and learner run without it. The AI
 helper adds four things on NVIDIA's free API, at no cost:
@@ -20,7 +34,7 @@ helper adds four things on NVIDIA's free API, at no cost:
 4. **Ask the AI** — the owner's research assistant (`POST /api/ai/research`) answers from the
    bot's records on the free provider when paid AI is off.
 
-## Models
+### Models
 
 Asked in this order (`lib/ai-free/nvidia.ts`, override with `AEGIS_FREE_AI_MODELS`):
 
@@ -65,7 +79,7 @@ Asked in this order (`lib/ai-free/nvidia.ts`, override with `AEGIS_FREE_AI_MODEL
   Running the helper inside a GitHub Actions job (longer limits) would need the key stored there
   too. Decide when it happens.
 
-## NVIDIA's free terms, and how the helper respects them
+### NVIDIA's free terms, and how the helper respects them
 
 NVIDIA's API Trial Terms of Service (checked 2026-11-06):
 
@@ -84,7 +98,7 @@ So:
 - only market facts and the bot's own records are sent, nothing personal;
 - if NVIDIA ends the free API, the helper stops and nothing else changes.
 
-## How it runs
+### How it runs
 
 ```
 signal-engine.yml  run (engine + learner tick)  ──success──▶  ai-helper job
@@ -130,7 +144,7 @@ signal-engine.yml  run (engine + learner tick)  ──success──▶  ai-helpe
   on the server (the migration sets `statement_timeout = 10s` on the `aegis_ai_app` login, as
   Neon's pooler refuses that setting at connection time).
 
-## Settings (Vercel environment)
+### Settings (Vercel environment)
 
 | Variable | Meaning |
 |---|---|
@@ -141,7 +155,7 @@ signal-engine.yml  run (engine + learner tick)  ──success──▶  ai-helpe
 
 Paid OpenAI stays off unless `AEGIS_ALLOW_PAID_AI=true` (`lib/ai-cost/paid-ai.ts`).
 
-## Turning it on (once)
+### Turning it on (once)
 
 1. Apply `db/migrations/20261107_ai_helper.sql` with the owner role, in one transaction. This
    registers both studies (the Nemotron study's clock starts at that moment), creates the ideas,
@@ -153,7 +167,7 @@ Paid OpenAI stays off unless `AEGIS_ALLOW_PAID_AI=true` (`lib/ai-cost/paid-ai.ts
    without the table asks every model except DeepSeek, and an older build skips a study it does not
    know.
 
-## Checking it works
+### Checking it works
 
 - `GET https://aegis-futures-lab-khaki.vercel.app/api/ai/status` →
   `{"freeAi":"on","keyFound":true,"keyName":"…","models":[…],"database":true}`.
@@ -172,7 +186,7 @@ Paid OpenAI stays off unless `AEGIS_ALLOW_PAID_AI=true` (`lib/ai-cost/paid-ai.ts
 - The first proposal waits for 20 finished decisions across all learner campaigns (void
   outcomes carry no result); `ideas.waiting` says `too-few-finished` until then.
 
-## Switching it off
+### Switching it off
 
 Set `AEGIS_FREE_AI=off` on Vercel (takes effect on the next request), or remove the key. The
 studies' and ideas' records stay; nothing else in the app changes.

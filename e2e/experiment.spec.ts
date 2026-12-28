@@ -606,7 +606,7 @@ test("the AI second opinion shows numbers only to visitors, amber while too earl
   await expect(ideas).toContainText("12 of 60 fresh trades tested · it would have skipped 3 · 4 of 15 trading days");
   await expect(ideas).toContainText("n=9");
   await expect(ideas).not.toContainText("Skip the idea when");
-  await expect(ideas.getByRole("link", { name: "Sign in under Ask the AI" })).toBeVisible();
+  await expect(ideas.getByRole("link", { name: "Owner sign-in and stored AI checks" })).toBeVisible();
   const card = page.getByRole("region", { name: "AI second opinion" });
   await expect(card).toContainText("Nemotron 3 Ultra");
   await expect(card.getByText("Too early to tell", { exact: true })).toHaveClass(/chip_amber/);
@@ -614,10 +614,11 @@ test("the AI second opinion shows numbers only to visitors, amber while too earl
   await expect(card).toContainText("beat 71% of them");
   await expect(card).toContainText("n=3");
   await expect(card).toContainText("Kimi K3.1 Pro");
-  await expect(card).toContainText("has not answered the helper's checks yet");
-  // DeepSeek waits too, and its card says when the helper last tried.
+  await expect(card).toContainText("The study did not start");
+  await expect(card).toContainText("Off · past results");
   await expect(card).toContainText("DeepSeek V4.1 Flash");
-  await expect(card).toContainText("Last check 2 h ago: NVIDIA's servers for it did not answer.");
+  await expect(card).not.toContainText("Last check 2 h ago");
+  await expect(page.getByRole("button", { name: "Ask assistant" })).toHaveCount(0);
   expect(await noSideways(page)).toBe(true);
   // A visitor who is not the signed-in owner never sees AI-written words.
   await page.goto("/trades");

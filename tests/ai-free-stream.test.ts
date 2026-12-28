@@ -4,7 +4,7 @@ import { chat, NEMOTRON_ULTRA, resetAvailability } from "@/lib/ai-free/nvidia";
 /* NVIDIA's gateway answers 502 when a non-streamed answer takes about 30 s
    (measured 2026-11-07); the provider streams so reasoning models can finish. */
 
-const env = () => ({ NVIDIA_API_KEY: "nvapi-" + "x".repeat(40) });
+const env = () => ({ AEGIS_PRIVATE_EVALUATION: 'true', NVIDIA_API_KEY: "nvapi-" + "x".repeat(40) });
 function sse(events: string[]): Response {
   const enc = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({

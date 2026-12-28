@@ -39,7 +39,7 @@ export default function BotClient() {
       {ENABLED && <Fold id="session-test" summary="Session strength · did it help?">
         <Study />
       </Fold>}
-      <Fold id="ai-research" summary="Ask the AI about your bot · owner only">
+      <Fold id="ai-research" summary="Owner sign-in and stored AI checks">
         <AIResearch />
       </Fold>
       <Fold id="owner" summary="Owner controls · pause, resume or start a campaign">

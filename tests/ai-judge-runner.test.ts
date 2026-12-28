@@ -231,11 +231,18 @@ describe("AI second opinion runner", () => {
     expect(events.filter((e) => e.kind === "claim").map((e) => e.key)).toEqual(["d1"]);
   });
 
-  it("probes as a fresh check: asks even a resting model, with room to think, for 20 s at most", async () => {
+  it("honors cooldown before claiming one scheduled recovery, with 20 s at most", async () => {
     const rows: JudgeStudyRow[] = [{ id: DEEPSEEK_JUDGE_STUDY.id, status: "waiting-for-model", startedAt: null, configHash: judgeConfigHash(DEEPSEEK_JUDGE_STUDY) }];
     const { store, events } = memStore(rows, [], () => T0);
     const chat = vi.fn(async (_req: ChatRequest): Promise<ChatResult> => { throw new FreeAiError("timeout"); });
-    const report = await runJudge({ store, chat, now: () => T0, available: () => false }, budget());
+    const held = await runJudge({ store, chat, now: () => T0, available: () => false }, budget());
+    expect(held.resting).toEqual([DEEPSEEK_JUDGE_STUDY.id]);
+    expect(chat).not.toHaveBeenCalled();
+    const b = budget();
+    const report = await runJudge({ store, chat, now: () => T0, available: () => false, recoveryDue: () => true }, b);
+    await runJudge({ store, chat, now: () => T0, recoveryDue: () => true }, b);
+    expect(chat).toHaveBeenCalledTimes(1);
+    expect(b.calls).toBe(budget().calls - 1);
     const req = chat.mock.calls[0][0];
     expect(req).toMatchObject({ models: [DEEPSEEK_JUDGE_STUDY.model], healthCheck: true, maxTokens: 512 });
     expect(req.timeoutMs).toBeLessThanOrEqual(PROBE_TIMEOUT_MS);
@@ -248,7 +255,7 @@ describe("AI second opinion runner", () => {
 
   it("records what the probe found, not chat's summary code (2026-11-07: DeepSeek's first probe said all-unavailable)", async () => {
     resetAvailability();
-    const env = { NVIDIA_API_KEY: "nvapi-" + "k".repeat(40) };
+    const env = { AEGIS_PRIVATE_EVALUATION: 'true', NVIDIA_API_KEY: "nvapi-" + "k".repeat(40) };
     // Kimi: NVIDIA answers 404, which the card words as "does not offer it to free keys yet".
     const kimi = memStore([waiting()], [], () => T0);
     const notFound = vi.fn(async () => new Response("Function not found for account", { status: 404 }));
@@ -266,4 +273,19 @@ describe("AI second opinion runner", () => {
     expect(deepseek.events.find((e) => e.kind === "probe")?.payload).toMatchObject({ outcome: "busy", status: 502 });
     resetAvailability();
   });
+});
+
+it("never scores a substitute or a late answer under the registered model", async () => {
+  for (const late of [false, true]) {
+    let now = T0;
+    const { store, events } = memStore([active()], [decision("d", T0 / 1000 - 60)], () => now);
+    const chat = vi.fn(async () => {
+      if (late) now += 7200_000;
+      return answer(GOOD, late ? NEMOTRON_JUDGE_STUDY.model : KIMI_JUDGE_STUDY.model);
+    });
+    const report = await runJudge({ store, chat, now: () => now }, budget());
+    expect(report.decided).toBe(0);
+    expect(events.map(e => e.kind)).toEqual(["claim", "error"]);
+    expect(events[1].payload?.code).toBe(late ? "late-answer" : "unexpected-model");
+  }
 });

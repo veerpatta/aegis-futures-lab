@@ -50,11 +50,11 @@ export async function POST(request: Request): Promise<Response> {
     const health = await HealthBook.open(new PgHealthStore(db));
     const ask = (req: ChatRequest) => chat(req, { health });
     const available = (model: string, now: number) => health.usable(model, now);
-    const judge = await runJudge({ store: new PgJudgeStore(db), chat: ask, now: Date.now, available }, budget);
+    const judge = await runJudge({ store: new PgJudgeStore(db), chat: ask, now: Date.now, available, recoveryDue: (model, now) => health.recoveryDue(model, now) }, budget);
     const coach = await runCoach({ store: new PgCoachStore(db), chat: ask, now: Date.now }, budget);
     const ideas = await runIdeas({ store: new PgIdeasStore(db), chat: ask, now: Date.now }, budget);
     const models = [...new Set([...modelChain(), ...JUDGE_STUDIES.map((s) => s.model)])];
-    return json({ status: "ok", keyName: key.name, judge, coach, ideas, resting: health.resting(models, Date.now()), callsLeft: budget.calls, ms: Date.now() - started });
+    return json({ status: "ok", judge, coach, ideas, resting: health.resting(models, Date.now()), callsLeft: budget.calls, ms: Date.now() - started });
   } catch {
     console.error("[AI helper] pass failed");
     return json({ status: "unavailable" }, 503);
