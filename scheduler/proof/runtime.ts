@@ -1,5 +1,6 @@
 /** Local-only Workerd fixture. No import from either production entry point to this file. */
 import { Pool } from "pg";
+import { PgStore } from "@/lib/experiment/store-pg";
 import { pipeline, type Stage } from "../pipeline";
 import { slotAt } from "../slots";
 import { AS_OF } from "./synthetic";
@@ -23,6 +24,7 @@ export default {
           VALUES(clock_timestamp(),clock_timestamp(),$1) RETURNING id`, [env.SHA]);
         if ((await c.query("SELECT aegis_private.claim_slot($1) AS claim", [result.rows[0].id])).rows[0].claim !== "claimed")
           throw Error("Fixture was not authorized");
+        if (await new PgStore(c).processSchedulerCommand(result.rows[0].id)) throw Error("Unexpected synthetic command");
         await c.query("SET LOCAL search_path=fixture_time,pg_catalog,public");
         const receipt = await pipeline(c, slot, env.SHA, stage => { current = stage; });
         const heartbeat = (await c.query("SELECT message FROM engine_runs WHERE id=$1", [receipt?.source])).rows[0];

@@ -416,16 +416,27 @@ export class PgStore implements ExperimentStore {
   /** Consume one command, atomically with its audit record and state change.
    * This runs only in the trusted learner worker, never in the web server. */
   async processOwnerCommand(lineage = "learner"): Promise<void> {
-    await this.tx(async c => {
+    await this.processCommand(lineage);
+  }
+
+  async processSchedulerCommand(attempt: number | string) {
+    if (!("release" in this.pool)) throw Error("Owner commands require the slot transaction");
+    return this.processCommand("learner", attempt);
+  }
+
+  private async processCommand(lineage: string, attempt?: number | string) {
+    return this.tx(async c => {
       const exists = (await c.query("SELECT to_regclass('public.admin_control_commands') AS t")).rows[0]?.t;
-      if (!exists) return;
-      const command = (await c.query("SELECT * FROM public.admin_control_commands WHERE status='pending' ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1")).rows[0];
-      if (!command) return;
+      if (!exists) return false;
+      const command = (await (attempt === undefined
+        ? c.query("SELECT * FROM public.admin_control_commands WHERE status='pending' ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1")
+        : c.query("SELECT * FROM aegis_private.scheduler_owner_next($1)", [attempt]))).rows[0];
+      if (!command) return false;
       await c.query("SAVEPOINT owner_command");
       let status = "applied", result = "Command applied.";
       try {
         // Lock the account row so revocation cannot race the action's commit.
-        const valid = (await c.query("SELECT 1 FROM neon_auth.\"user\" u JOIN private_research.aegis_owner o ON o.user_id=u.id::text WHERE o.singleton AND o.user_id=$1 AND u.role='admin' AND NOT COALESCE(u.banned,false) FOR SHARE OF u", [command.owner_id])).rows.length === 1;
+        const valid = attempt !== undefined ? command.authorized === true : (await c.query("SELECT 1 FROM neon_auth.\"user\" u JOIN private_research.aegis_owner o ON o.user_id=u.id::text WHERE o.singleton AND o.user_id=$1 AND u.role='admin' AND NOT COALESCE(u.banned,false) FOR SHARE OF u", [command.owner_id])).rows.length === 1;
         if (!valid) throw new Error("Owner authorization was revoked.");
         await c.query("SELECT pg_advisory_xact_lock(hashtextextended('aegis-exp:upgrade:' || $1,0))", [lineage]);
         const current = (await c.query("SELECT * FROM experiments WHERE lineage=$1 ORDER BY (status IN ('active','paused')) DESC,campaign DESC LIMIT 1", [lineage])).rows[0];
@@ -462,7 +473,9 @@ export class PgStore implements ExperimentStore {
         const safe = error instanceof Error ? error.message : "";
         result = ["Owner authorization was revoked.", "Campaign changed; refresh before trying again.", "Only an active campaign can be paused.", "Only a paused campaign can be resumed.", "This campaign cannot be stopped.", "Wait until all existing virtual positions are settled before stopping.", "Stop the current campaign before starting another.", "Wait until all existing virtual positions are settled before starting another campaign."].includes(safe) ? safe : "Command could not be applied.";
       }
-      await c.query("UPDATE public.admin_control_commands SET status=$2,completed_at=clock_timestamp(),result=$3 WHERE id=$1", [command.id,status,result]);
+      if (attempt !== undefined) await c.query("SELECT aegis_private.scheduler_owner_finish($1,$2,$3)", [command.id,status,result]);
+      else await c.query("UPDATE public.admin_control_commands SET status=$2,completed_at=clock_timestamp(),result=$3 WHERE id=$1", [command.id,status,result]);
+      return true;
     });
   }
 

@@ -29,6 +29,12 @@ for (const [start, end] of [
   const baseline = between(original, start, boundary);
   assert(extracted.includes(baseline));
 }
+const previous = "45b583a5eb6ea4dcbae473944f82eba7851fc325";
+assert.equal(git("diff", "--name-only", previous, "--", "scripts", "functions", ".github", "lib/experiment/owner-control.ts"), "");
+const migration = read("db/migrations/20261228_cloudflare_scheduler.sql");
+assert(!/GRANT[^;]*ON (?:public\.admin_control_commands|neon_auth\.|private_research\.|public\.experiment_positions TO aegis_watchdog)/i.test(migration));
+assert(migration.includes("interval '2 hours'") && migration.includes("clock_timestamp() >= ctrl.active_until"));
+assert(migration.includes("AS RESTRICTIVE FOR INSERT") && migration.includes("FOR SHARE OF u"));
 const forward = git("show", base + ":scripts/tm-study/forward.ts");
 assert(read("scripts/tm-study/forward-pass.ts").includes(between(forward,"  const st =","\n}\n\nmain()")));
 for (const name of ["engine", "watchdog"]) {
@@ -36,6 +42,14 @@ for (const name of ["engine", "watchdog"]) {
   const config = JSON.parse(read("scheduler/wrangler." + name + ".json"));
   assert(!config.workers_dev && !config.preview_urls && !config.triggers.crons.length);
   assert.equal(config.env.scheduled.triggers.crons.length, 3);
+  assert.equal(config.env.scheduled.vars.CANARY_START,"UNSET");
+  assert.equal(config.env.scheduled.vars.CANARY_END,"UNSET");
+  assert(buf.includes("CANARY_START") && buf.includes("CANARY_END"));
+  if (name === "watchdog") {
+    assert.equal(config.env.probe.vars.ENABLED,"false");
+    assert.equal(config.env.scheduled.observability.head_sampling_rate,1);
+    assert(buf.includes("aegis_paper_alert") && buf.includes("aegis_paper_recovery"));
+  }
   assert(!/github\.com|openai\.com|databento\.com|ENGINE_DISPATCH_TOKEN|GITHUB_TOKEN|pg-native\.node/.test(buf.toString()));
   assert(buf.includes("cloudflare:sockets") && buf.includes(git("rev-parse", "HEAD")));
   assert(!buf.includes("fixture_time"));

@@ -50,6 +50,9 @@ export const pipeline: Pipeline = async (db, slot, sha, stage) => {
   const invocationId = "cf:tick:" + slot.ms;
   const tick = await runJob({ job: "tick", invocationId, trigger: "cloudflare", store, lineage: "learner",
     scheduledAt: slot.ms / 1000, codeSha: sha });
+  // The tick holds the experiment lock. Reject a stale repeatable-read
+  // snapshot if a separate manual status change committed during the source pass.
+  await db.query("SELECT id FROM experiments WHERE id=$1 FOR UPDATE", [campaign.id]);
   // Respect an owner stop without disabling source updates. A missing campaign,
   // a busy lock or waiting for a publication cannot use this exception.
   const stopped = campaign.status === "stopped" && tick.status === "skipped" &&

@@ -30,5 +30,5 @@ export async function seed(pool: Pool) {
       stale_data: false, orphaned: false,
     }]);
   }
-  await pool.query("UPDATE aegis_private.scheduler_control SET mode='cloudflare',build=$1,active_from='2026-01-01'", [SHA]);
+  await pool.query("UPDATE aegis_private.scheduler_control SET mode='cloudflare',build=$1,active_from=clock_timestamp()-interval '5 minutes',active_until=clock_timestamp()+interval '1 hour'", [SHA]);
 }

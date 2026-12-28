@@ -3,6 +3,8 @@ import { Pool, type PoolClient } from "pg";
 declare const __SCHEDULER_REVISION__: string;
 export interface Event { scheduledTime: number; cron: string; noRetry(): void }
 export interface Deployment {
+  CANARY_START?: string;
+  CANARY_END?: string;
   ENABLED: string;
   BUILD_SHA: string;
   DATABASE_URL: string;

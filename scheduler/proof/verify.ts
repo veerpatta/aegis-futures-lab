@@ -32,13 +32,18 @@ export async function verify(host: string, port: number, database: string) {
     await assert.rejects(a.query("SELECT * FROM public.journal_entries"), /permission denied/);
     // A timer with no completion is independently actionable. No real alert transport.
     await admin.query("INSERT INTO aegis_private.scheduler_attempt(slot,started,build) VALUES($1,$1,$2)", [new Date(AS_OF), SHA]);
+    const watchWindow = async (time: number) => admin.query(`UPDATE aegis_private.scheduler_control
+      SET active_from=$1,active_until=$2`,[new Date(time),new Date(time+90*MINUTE)]);
+    await watchWindow(AS_OF);
     const alarm = await monitor(watcher, AS_OF, SHA, mock);
     assert.equal(logs.length, 1);
     assert(alarm?.incident);
     await monitor(watcher, AS_OF, SHA, mock);
     assert.equal(logs.length, 1);
+    await watchWindow(Date.parse("2026-12-25T14:06:00Z"));
     await monitor(watcher, Date.parse("2026-12-25T14:06:00Z"), SHA, mock);
     assert.equal(logs.length, 1);
+    await watchWindow(actualNow()-20*MINUTE);
     const controlled = slotAt(AS_OF)!;
     const started = actualNow();
     // The SQL fence checks a real DB clock. Give the in-process transaction a
@@ -68,7 +73,9 @@ export async function verify(host: string, port: number, database: string) {
     };
     const forbidden: Pipeline = async () => { throw Error("a fenced invocation entered the pipeline"); };
     assert.equal((await executeSlot(a, slot, started, "0".repeat(40), forbidden)).state, "fenced");
-    assert.equal((await executeSlot(a, { ...slot, ms: started - 7200_000 }, started, SHA, forbidden)).state, "replay");
+    assert.equal((await executeSlot(a, { ...slot, ms: started - 7200_000 }, started, SHA, forbidden)).state, "fenced");
+    assert.equal((await executeSlot(a, { ...slot, ms: started - 11*MINUTE }, started, SHA, forbidden)).state, "replay");
+    await assert.rejects(executeSlot(a, slot, started, SHA, forbidden, {start:started,end:started+MINUTE}), /failed at claim/);
     await assert.rejects(executeSlot(a, slot, started, SHA, broken), /failed at complete/);
     const tally = async () => (await admin.query(`SELECT
       (SELECT count(*)::int FROM engine_runs) AS sources,

@@ -1,6 +1,6 @@
 # Aegis paper scheduler handoff
 
-This is an inactive release candidate. It targets two private scheduled Workers named
+This revision authorizes a bounded paper canary only. Its deployed defaults have no triggers. It targets two private scheduled Workers named
 `aegis-paper-engine` and `aegis-paper-watchdog`. Leave the existing
 `aegis-futures-lab` frontend, domains, routes, bindings and account limits alone.
 Only the existing delayed MES and MNQ paper pipeline is in scope. No order endpoint,
@@ -60,10 +60,43 @@ component failures on consecutive checks also alert. No stale trigger or replay
 resets the alert. New market work must reach the eligible cursor, with no backlog,
 and finish its forward pass. Market closures cannot close an existing incident.
 The monitor reads a private view joining engine, batch, learner and receipt, plus
-stream silence and stuck-position metadata. Telegram delivery must acknowledge
-the message. A database outage takes the independent notification path. Delivery
-after a lost acknowledgement can repeat. A provider-wide outage can affect both
+stream silence and a restricted count of stuck positions. An aggregate over the
+underlying tables avoids requiring direct access to the security-invoker health
+view's positions. The persistent notice queue commits separately from delivery.
+It records Telegram acknowledgement only after an HTTP success and an explicit
+positive response. A lost acknowledgement can cause repeat delivery.
+Cloudflare log mode records local emissions only. A database outage also emits
+an error log without depending on the database. A provider-wide outage can affect both
 Workers, so keep an external operator check on the monitor's own last checked time.
+
+## Follow-up decisions
+
+- The prior default deployments have no triggers. This is a replacement for the
+  unapplied migration, not a second migration on top of it. Stop if any scheduler
+  role or object already exists. Never apply both versions.
+- No approved Telegram secret is available. Explicitly use workers-logs and
+  account Monitors. Keep Telegram as a separate opt-in. No borrowed key,
+  additional web endpoint, GitHub identity change or new service is needed.
+- Both Workers require the same future UTC start and exclusive end. This build
+  has no permanent enable setting. The database independently rejects windows
+  over two hours and claims after expiry. Events outside the window return
+  before opening a connection. No cron gets silently converted to a different
+  slot. The last eligible slot must have all ten minutes available.
+- The retired Neon tick also consumed owner requests. The new writer checks one
+  queued request after a successful slot claim. A security-definer function
+  locks it and rechecks the pinned, unbanned administrator in that transaction.
+  No direct access to the queue, user or private owner tables is granted.
+  A private transaction record restricts registration inserts to the next
+  eligible campaign after an authorized start. The existing rules still check
+  the campaign and any unsettled positions. A valid command commits separately
+  so a market outage cannot undo an owner pause. The writer then reacquires
+  its claim. A conflicting direct status change invalidates a stale tick.
+  Manual status changes touch experiments. Starts insert a fresh account.
+  Updates to existing account balances remain fenced. Commands queued after
+  expiration wait for the next authorized processor.
+- Unrelated learning routes are unchanged. Their code was exercised locally
+  with the database in Cloudflare mode. GitHub billing can still prevent
+  unrelated workflows from starting. Do not describe them as live or migrated.
 
 ## Prove locally
 
@@ -84,6 +117,7 @@ npx tsx scheduler/proof/review.ts
 tools="$(mktemp -d)"
 npm install --prefix "$tools" --ignore-scripts --no-audit --no-fund @embedded-postgres/linux-x64@17.12.0-beta.19 miniflare@4.20260730.0
 node "$tools/node_modules/@embedded-postgres/linux-x64/scripts/hydrate-symlinks.js"
+env -i PATH="$PATH" HOME="$tools" AEGIS_PROOF_TOOLS="$tools" node scheduler/proof/entry.cjs
 env -i PATH="$PATH" HOME="$tools" AEGIS_PROOF_TOOLS="$tools" node_modules/.bin/tsx scheduler/proof/local.ts
 ```
 
@@ -133,101 +167,205 @@ activation. A zero incremental bill is conditional on shared headroom. Use the
 account dashboard's more conservative trigger count and confirm six slots free.
 Do not change spending settings or activate additional products.
 
-On a 0.25 CU database, an illustrative nine awake minutes per pair with a
-five-minute suspend window would consume 65.1 CU-hours in that month before
-other database activity, additional compute and timing variance. Confirm actual
-suspend settings, compute, storage and transfer headroom with the owner. The
+A zero Neon suspend_timeout_seconds uses the [plan default](https://neon.com/docs/guides/scale-to-zero-guide).
+[Neon Free](https://neon.com/docs/introduction/plans) sleeps after five idle minutes.
+At 0.25 CU, nine awake minutes per pair would consume 65.1 CU-hours in a full
+31-day month before other usage. A two-hour window permits at most eight new
+slots and eight checks. At constant 0.25 CU, even remaining awake throughout
+two hours plus five idle minutes would take roughly 0.52 CU-hours, excluding
+activity after that interval. Check actual usage before and after each canary.
+Public transfer, compute, storage and shared usage are separate gates. The
 local timings measure Linux workerd process CPU in clock ticks. The sampled V8
 figures include embedder and backing storage. Whole-process RSS includes
 Miniflare and supporting isolates. Neither measure guarantees a production
 quota result. Block release on unexpected memory pressure, inadequate headroom,
 wrong region or role, missing bindings or unverified fence behavior.
 
-## Release by the authorized operator only
+## Stage disabled modules
 
-1. Verify the exact base, candidate commit and SHA256 manifest in a clean private
-   checkout. Build only the audited revision. Dirty builds are stamped unreleased.
-   Check the intended account, six triggers, existing budgets, network reachability
-   and the two new names. Leave automatic frontend builds and GitHub CI out of
-   the release route. Record the existing runner, role privileges, jobs and
-   trigger states before changes. Verify a recoverable database checkpoint.
-2. Compare live schema and trigger definitions with the migration prerequisites.
-   In particular verify the paper lab, forward study, v3 learner and delayed-clock
-   tables and the experiment trigger constraint. Test the exact migration on a
-   disposable schema first. With migration authorization, apply
-   `db/migrations/20261228_cloudflare_scheduler.sql` once with a transaction-aware
-   client. It starts in legacy mode with NOLOGIN roles. Do not apply the bundled
-   schema or fixture setup to production. Provision independent login access
-   securely for the two restricted roles only, with no inherited roles or DDL
-   rights. Confirm session_user, TLS and row policies through the pooled endpoint.
-3. Deploy the default disabled configurations to the two new Workers. Store
-   DATABASE_URL separately per Worker with its matching login (aegis_scheduler or
-   aegis_watchdog). Supply TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID as private
-   bindings on both. Verify the destination through an approved test. No GitHub
-   credential, paid API key or account-wide token belongs in a Worker. Carry over
-   BOT_POLICY_FREEZE explicitly as 0 or 1. Confirm AI_SHADOW_CAPTURE_ENABLED,
-   AI_SHADOW_STUDY_ID and AEGIS_PAPER_LAB against the approved flags. Only the
-   preregistered local capture is included. GitHub OIDC and the guarded AI route
-   remain unchanged. Optional AI inference stays inactive without its own
-   authorized runner.
-4. Retire and drain all old engine and watchdog jobs including queued reruns,
-   external dispatchers, the three Neon engine triggers and both old learner tick
-   triggers. Remove the tick cron in experiment-fallback. Confirm the manual
-   legacy switch is unset. Preserve unrelated learn, review and nightly routes.
-   Remove legacy access to the privileged writer credential without breaking
-   unrelated workloads. Never bulk apply either legacy trigger template. Move
-   scheduler_control to paused and verify old writes fail. Then deploy the
-   scheduled configurations while the database remains paused. Allow up to
-   15 minutes for propagation. Hold release if an old writer remains.
-5. After the staged checks, set mode to cloudflare, build to the exact 40-hex
-   revision and active_from to a future intended UTC slot in one controlled
-   update. Use the SQL below with psql variables bound from the reviewed release.
-   Require exactly one returned row. Watch at least two natural open-market
-   slots and an hourly boundary. Validate both symbol watermarks, stored
-   publication, learner id, cursor, backlog, forward and lab, monitor heartbeat,
-   zero duplicate writes, CPU and heap. Check alert delivery and recovery.
-   The pre-existing frontend timer wording still assumes GitHub. Use this
-   verified report as the release authority and retire misleading setup copy
-   in a separately reviewed frontend change. Do not create a GitHub key.
+Verify the private account, current main, candidate commit and SHA256 manifest.
+Use only the two new names and explicit config paths. Do not deploy the root
+frontend config. Confirm six free Cron slots, a recovery point, existing
+triggers, role owners, grants, RLS and policies before changes. Reproduce the
+build and compare both binaries to the package. Stage both without triggers,
+public routes or preview URLs.
 
 ```sh
+set -eu
 REV="$(git rev-parse HEAD)"
-test -z "$(git status --porcelain)" && npm run scheduler:build && npx tsx scheduler/proof/review.ts
+test -z "$(git status --porcelain)"
+npm run scheduler:build
+node_modules/.bin/tsx scheduler/proof/review.ts
 wrangler deploy --config scheduler/wrangler.engine.json
 wrangler deploy --config scheduler/wrangler.watchdog.json
-# Only after restricted bindings, retirement, pause and release checks above.
-wrangler deploy --config scheduler/wrangler.watchdog.json --env scheduled --var "BUILD_SHA:$REV"
-wrangler deploy --config scheduler/wrangler.engine.json --env scheduled --var "BUILD_SHA:$REV" --var "BOT_POLICY_FREEZE:${BOT_POLICY_FREEZE:?}"
 ```
+
+## Verify the alert destination first
+
+Use [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/),
+[Monitors](https://developers.cloudflare.com/notifications/monitors/),
+[dataset discovery](https://developers.cloudflare.com/analytics/sql-api/datasets/)
+and [Observability pricing](https://developers.cloudflare.com/observability/pricing/).
+The release operator found Workers Logs in the account monitor picker.
+Verify the actual custom field using query preview. Do not substitute an
+invocation count for the event filter.
+
+1. In Observability → Alerts → Monitors, create a new account-scoped Threshold
+   monitor named Aegis paper watchdog. Select Workers Logs (logs.workersLogs),
+   metric COUNT, and combine these three exact filters with AND.
+
+   | Field | Equality value |
+   | --- | --- |
+   | Worker / scriptName | aegis-paper-watchdog |
+   | Log level | error |
+   | Structured custom attribute event | aegis_paper_alert |
+
+   Use count greater than 0 over the previous 15 minutes. Evaluate every
+   5 minutes if supported, otherwise use Default and verify it is at most
+   10 minutes. Use one-hour repeat notifications. Select only Raj's approved
+   email destination. Do not change existing monitors or account settings.
+   For affirmative recovery email create a separate monitor with the same
+   settings, level info and event aegis_paper_recovery. An alert window aging
+   out is not a verified recovery.
+
+2. Run the following one-slot drill on the watchdog only after the alert
+   destination is approved. Choose PROBE_UTC at an actual future watcher
+   minute (10/25/40/55 in the daytime, 10 at night) at least 20 minutes away.
+   Use the exact format YYYY-MM-DDTHH:MM:00Z. The probe configuration leaves
+   ENABLED false. Only its matching event within two minutes of the specified
+   time emits an error with kind probe. It cannot connect to a database.
+   If dashboard discovery needs a prior sample, use a first drill for that
+   and repeat with a new time after saving the monitor.
+
+```sh
+wrangler deploy --config scheduler/wrangler.watchdog.json --env probe \
+  --var "PROBE_UTC:${PROBE_UTC:?}"
+# After observing the intended drill, restore the no-cron version.
+wrangler deploy --config scheduler/wrangler.watchdog.json
+```
+
+3. Confirm the probe log, matching count, trigger history and actual receipt
+   by Raj at the approved destination. Allow the query window to clear before
+   a real canary. Confirm removed triggers after propagation. If delivery or
+   entitlement is unverified, keep both Workers disabled. A local emission or
+   a successful deploy is insufficient. Neither this builder nor the Worker
+   claims delivery by email.
+4. Structured records contain event, message, kind, event_id, incident_id
+   and slot_utc. Kinds opened, reminder, database, delivery and probe are
+   error events. A verified close emits recovered. An ordinary verified
+   receipt emits aegis_paper_verified at info level. A single incident ID
+   survives repeated bad slots and recovery. Each event ID includes kind
+   and slot. Duplicate deliveries for an already checked slot are suppressed.
+   Log reminders are limited to one per hour of continuing failure. While
+   the database is unavailable, each affected due slot emits a deterministic
+   database signal. Duplicate outage logs can share an ID. Verify subsequent
+   healthy receipts separately. No database outage can create a durable row
+   while that database is unreachable.
+5. Head sampling is 1. Account-level sampling or log loss can still occur.
+   Keep the database incident and notice records as the durable source.
+   Inspect checked, incident, last_notice and pending notices after every
+   canary. A log row's emitted_at means the console call returned.
+   telegram_ack_at remains null for all log notices. A Telegram-only
+   deployment requires ALERT_MODE=telegram plus approved TELEGRAM_BOT_TOKEN
+   and TELEGRAM_CHAT_ID on the watchdog. Any pending notices must drain on
+   their original channel. No Telegram settings are needed for log mode.
+   Engine-specific Telegram messages remain optional and are skipped without
+   credentials. The log monitor covers scheduler health only.
+6. The default shared retention is seven days. Paid includes 50 GB of
+   ingestion and 10 GB-month storage per cycle. An illustrative 4 KiB per
+   invocation including metadata across 3,470 events is about 14.2 MB.
+   Measure actual enriched logs and other applications before expanding.
+   Check the monitor heartbeat independently during the test. A complete
+   provider outage may affect both services.
+
+## Authorize a finite canary
+
+1. Compare the live schema with the migration prerequisites. Include the
+   existing paper lab, delayed learner, owner queue, private owner mapping,
+   Neon Auth user relation and the actual trigger constraint. Verify that
+   the migration owner can perform the existing FOR SHARE authorization
+   query. Review the restricted registration policies and function grants
+   on a disposable schema. Apply only db/migrations/20261228_cloudflare_scheduler.sql
+   once with a transaction-aware client and stop on error. It starts in
+   legacy mode with two NOLOGIN roles. Do not use a naive semicolon splitter.
+2. Provision independent logins without membership or DDL rights for
+   aegis_scheduler and aegis_watchdog. Bind each corresponding DATABASE_URL
+   using the secure secret channel. Check TLS and session_user on the pooled
+   endpoint. Confirm BOT_POLICY_FREEZE (0 or 1), AI_SHADOW_CAPTURE_ENABLED,
+   AI_SHADOW_STUDY_ID and AEGIS_PAPER_LAB against approved settings. Keep
+   GitHub OIDC and optional inference separate.
+3. Drain queued legacy jobs and reruns. Retire the GitHub engine and watchdog
+   schedules, the fallback tick, all three Neon engine routes, both legacy
+   tick routes and external dispatchers. Keep AEGIS_LEGACY_ENGINE unset.
+   Verify privileged prior jobs no longer have writer access. Preserve
+   unrelated manual, learn, review and nightly jobs. Never apply an entire
+   legacy trigger template. Record before and after states.
+4. Pause the database first. Require a single returned row and prove old
+   writer rejection. Set START to a future intended engine slot at least
+   20 minutes after deployment and END to exactly ten minutes after the last
+   intended slot. Include the same seconds and Z suffix as the probe.
+   For example a normal weekday from 04:06 to 05:46 UTC covers 04:06,
+   05:06, 05:21 and 05:36 plus the four watchdog checks. Choose separate
+   bounded windows if needed for representative open-market activity and
+   an hourly boundary. Confirm calendar, market status and quotas first.
 
 ```sql
 UPDATE aegis_private.scheduler_control SET mode='paused'
  WHERE singleton AND mode='legacy' RETURNING mode;
--- After both scheduled versions and role checks are verified.
-UPDATE aegis_private.scheduler_control
- SET mode='cloudflare', build=:'rev', active_from=:'first_slot'::timestamptz
- WHERE singleton AND mode='paused' AND :'first_slot'::timestamptz > clock_timestamp()
- RETURNING mode,build,active_from;
-SELECT checked,incident FROM aegis_private.scheduler_watch;
 ```
 
-For a private inclusive range of completed slots, bind AEGIS_WATCH_DATABASE_URL
-through the operator's secret store and run
-`npx tsx scheduler/report.ts 2026-12-23T22:06:00Z 2026-12-24T03:06:00Z`
-with actual post-cutover UTC bounds. Compare intended slots against on-time,
-late, replay, failed, expected-skip and missing. The report counts duplicate
-deliveries and committed duplicate writes separately. A timer firing alone is
-insufficient. Never relabel historical attempts as new forward evidence.
+```sh
+wrangler deploy --config scheduler/wrangler.watchdog.json --env scheduled \
+  --var "BUILD_SHA:$REV" --var "CANARY_START:${START:?}" --var "CANARY_END:${END:?}"
+wrangler deploy --config scheduler/wrangler.engine.json --env scheduled \
+  --var "BUILD_SHA:$REV" --var "CANARY_START:$START" --var "CANARY_END:$END" \
+  --var "BOT_POLICY_FREEZE:${BOT_POLICY_FREEZE:?}"
+```
 
-## Rollback
+5. Verify effective bindings, matching bounds, all six triggers and propagation
+   before the start. Activate only through the conditional update below, with
+   psql variables rev, first_slot and stop_at matching REV, START and END.
+   Require exactly one returned row. If the first slot is missed, stay paused
+   and choose a future slot. Do not backfill it.
 
-First set scheduler_control.mode to paused from cloudflare and wait for the
-in-flight transaction to commit or abort. Deploy both default disabled configs
-and verify the trigger lists are empty after propagation. Disable the two new
-logins and drain remaining sessions. Preserve all attempts, source history,
-learner evidence and constraints. Do not replay the failed slot. If and only if
-the legacy runner is available and separately authorized, restore the legacy
-credential, change paused to legacy, and enable a single old source of ticks
-under AEGIS_LEGACY_ENGINE. Verify one complete receipt before normal monitoring.
-If Actions remains billing-blocked, stay paused and alert the owner. Restoring
-a dispatch alone is not recovery. Never enable two writer identities together.
+```sql
+UPDATE aegis_private.scheduler_control
+ SET mode='cloudflare',build=:'rev',active_from=:'first_slot'::timestamptz,
+     active_until=:'stop_at'::timestamptz
+ WHERE singleton AND mode='paused' AND :'first_slot'::timestamptz>clock_timestamp()
+ RETURNING mode,build,active_from,active_until;
+SELECT checked,incident,last_notice FROM aegis_private.scheduler_watch;
+SELECT id,incident_id,kind,channel,due,emitted_at,telegram_ack_at
+ FROM aegis_private.scheduler_notice ORDER BY due DESC LIMIT 10;
+```
+
+6. Use the restricted monitor login via AEGIS_WATCH_DATABASE_URL and run
+   `node_modules/.bin/tsx scheduler/report.ts "$START" "$END"` after the window.
+   Check on-time, late, replay, failed, expected-skip, missing and duplicate
+   writes separately. Verify actual starts, finishes, both symbol watermarks,
+   batch, account cursor, backlog, forward and lab results. Confirm zero
+   duplicate writes and observe the monitor. The frontend timer still refers
+   to GitHub. Use the verified report as the operational source.
+7. Record before and after compute, transfer, storage, application traffic,
+   CPU and memory. Wait for usage counters to update. Expiry stops new
+   database connections and leaves the legacy fence in force. It does not
+   modify the control row or delete triggers. Explicitly pause and remove
+   both sets of triggers as below. Verify no new attempts after expiry.
+   Do not silently renew. Continuous operation needs separate reviewed code,
+   representative open and hourly results, confirmed alert delivery and
+   actual capacity including other workloads.
+
+## Pause and rollback
+
+```sql
+UPDATE aegis_private.scheduler_control SET mode='paused'
+ WHERE singleton AND mode='cloudflare' RETURNING mode,build,active_until;
+```
+
+Wait for in-flight transactions. Deploy both default no-cron configs from
+the staging section. Verify their trigger lists are empty after propagation.
+Disable the new logins and drain remaining sessions. Preserve evidence,
+pending notices, owner changes and all constraints. If a tested legacy
+runner is separately authorized, restore its scoped credential, switch
+paused to legacy and re-enable one source only. Leave the guard paused if
+Actions remains billing-blocked. Do not replay or erase missed slots.

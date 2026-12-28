@@ -8,6 +8,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { Pool } from "pg";
 import { verify } from "./verify";
+import { controls } from "./controls";
 
 async function main() {
   if (process.env.DATABASE_URL || process.env.TELEGRAM_BOT_TOKEN || process.env.GITHUB_TOKEN || process.env.PGHOST)
@@ -39,7 +40,9 @@ async function main() {
       await pool.query("ALTER ROLE aegis_scheduler LOGIN; ALTER ROLE aegis_watchdog LOGIN");
       await pool.query("CREATE DATABASE proof_1 TEMPLATE postgres");
       await pool.query("CREATE DATABASE proof_2 TEMPLATE postgres");
+      await pool.query("CREATE DATABASE proof_3 TEMPLATE postgres");
     } finally { await pool.end(); }
+    await controls(host,port);
     await verify(host, port, "proof_1");
     execFileSync(process.execPath, ["--import", "tsx", "scheduler/proof/bench.ts"], {
       stdio: "inherit",

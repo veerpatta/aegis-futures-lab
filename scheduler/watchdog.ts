@@ -4,16 +4,16 @@ import { tradingDaysBetween } from "@/lib/time/trading-days";
 import { database, type Deployment, type Event } from "./database";
 import { GRACE, latestProblem, reconcile, slotAt, WATCH_CRONS, type Observation, type Incident } from "./slots";
 
-export type Notify = (text: string) => Promise<void>;
-interface WatchDeployment extends Deployment { TELEGRAM_BOT_TOKEN: string; TELEGRAM_CHAT_ID: string }
+import { emit, flush, nextNotice, noticeText, signal, type Channel, type Notify } from "./alerts";
+import { utc, windowFor, type Window } from "./window";
 
-// An acknowledgement is mandatory. A failed delivery leaves the incident
-// unchanged so the next invocation will try it again.
+interface WatchDeployment extends Deployment { ALERT_MODE?: string; PROBE_UTC?: string; TELEGRAM_BOT_TOKEN?: string; TELEGRAM_CHAT_ID?: string }
+
+// Pure transition helper used by incident reconstruction and the fixture.
 export async function transition(previous: Incident | null, current: Incident | null, notify: Notify) {
-  if (current && !previous)
-    await notify("Aegis paper check incomplete at " + new Date(current.slot).toISOString() + " UTC. " + current.reason);
-  else if (previous && !current)
-    await notify("Aegis paper checks recovered. The engine, market batch, learner and forward check completed.");
+  const due = current?.slot ?? previous?.slot ?? 0;
+  const event = nextNotice(previous, current, due, null, "telegram");
+  if (event) await notify(noticeText(event.kind, due, current?.reason ?? ""));
   return current;
 }
 export async function telegram(env: WatchDeployment, text: string) {
@@ -34,15 +34,19 @@ export async function observations(c: PoolClient, from: number, to: number): Pro
     receipt: r.verified === true ? r.receipt : null }));
 }
 
-export async function monitor(c: PoolClient, due: number, sha: string, notify: Notify) {
+export async function monitor(c: PoolClient, due: number, sha: string, notify: Notify,
+  channel: Channel = "telegram", window?: Window) {
   await c.query("BEGIN");
   try {
     await c.query("SET LOCAL lock_timeout='2s'; SET LOCAL statement_timeout='10s'");
     const control = (await c.query("SELECT * FROM aegis_private.scheduler_control WHERE singleton")).rows[0];
-    if (control.mode !== "cloudflare" || control.build !== sha || due < +new Date(control.active_from)) {
+    if (control.mode !== "cloudflare" || control.build !== sha || due < +new Date(control.active_from) ||
+        due + 600000 > +new Date(control.active_until)) {
       await c.query("ROLLBACK");
       return;
     }
+    if (window && (+new Date(control.active_from) !== window.start || +new Date(control.active_until) !== window.end))
+      throw Error("Watchdog release bounds disagree");
     const prior = (await c.query("SELECT * FROM aegis_private.scheduler_watch WHERE singleton FOR UPDATE")).rows[0];
     if (prior.checked && +new Date(prior.checked) >= due) { await c.query("ROLLBACK"); return; }
     const from = Math.max(+new Date(control.active_from), due - 3 * 86400_000);
@@ -59,12 +63,22 @@ export async function monitor(c: PoolClient, due: number, sha: string, notify: N
       });
       if (Number(summary.stuck) > 0 || silent) incident = { slot: due, reason: silent ? "source stream silent" : "virtual position stalled" };
     }
-    // A closure cannot resolve an existing alert or create one for a scheduled rest.
-    if (slot?.holiday) incident = prior.incident;
-    await transition(prior.incident, incident, notify);
-    await c.query("UPDATE aegis_private.scheduler_watch SET checked=$1,incident=$2 WHERE singleton", [new Date(due), incident]);
+    // Never acknowledge recovery on a rest or inform the owner of a
+    // scheduled break as a failure. Preserve the opening slot across repeats.
+    const rest = report.rows.at(-1)?.result === "expected-skip";
+    if (rest) incident = prior.incident;
+    if (incident && prior.incident) incident = { slot: prior.incident.slot, reason: incident.reason };
+    const notice = rest ? null : nextNotice(prior.incident, incident, due,
+      prior.last_notice && +new Date(prior.last_notice), channel);
+    if (window && Date.now() >= window.end) { await c.query("ROLLBACK"); return; }
+    if (notice) await c.query(`INSERT INTO aegis_private.scheduler_notice
+      (id,incident_id,due,kind,reason,channel) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`,
+      [notice.id, notice.incident, new Date(due), notice.kind, incident?.reason ?? "", channel]);
+    await c.query(`UPDATE aegis_private.scheduler_watch SET checked=$1,incident=$2,
+      last_notice=CASE WHEN $3 THEN $1 ELSE last_notice END WHERE singleton`, [new Date(due), incident, !!notice]);
     await c.query("COMMIT");
-    console.log(JSON.stringify({ due, incident, totals: report.totals, duplicateAttempts: report.duplicateAttempts, duplicateWrites: report.duplicateWrites }));
+    await flush(c, channel, notify);
+    if (channel === "workers-logs" && !rest && !incident && !notice) emit(signal("verified", due));
     return { incident, report };
   } catch (error) {
     await c.query("ROLLBACK").catch(() => {});
@@ -75,19 +89,34 @@ export async function monitor(c: PoolClient, due: number, sha: string, notify: N
 export default {
   async scheduled(event: Event, env: WatchDeployment) {
     event.noRetry();
-    if (env.ENABLED !== "true") return;
     const due = event.scheduledTime - GRACE;
-    let attempted = false;
+    if (env.ENABLED !== "true") {
+      // Separate one-slot delivery drill. Never opens a socket or touches state.
+      if (env.ALERT_MODE === "workers-logs" && env.PROBE_UTC && utc(env.PROBE_UTC) === event.scheduledTime &&
+          Date.now() >= event.scheduledTime && Date.now() < event.scheduledTime + 120000 &&
+          event.cron === WATCH_CRONS[slotAt(due)?.index ?? -1]) emit(signal("probe", event.scheduledTime));
+      return;
+    }
+    const window = windowFor(env, event.scheduledTime, true);
+    if (!window) return;
+    const channel = env.ALERT_MODE;
+    if (channel !== "workers-logs" && channel !== "telegram") throw Error("Choose a watchdog channel");
+    const slot = slotAt(due);
+    if (!slot || event.cron !== WATCH_CRONS[slot.index]) throw Error("Unexpected monitor timer");
+    let deliveryFailed = false;
     try {
-      const slot = slotAt(due);
-      if (!slot || event.cron !== WATCH_CRONS[slot.index]) throw Error("Unexpected monitor timer");
       await database(env, "watchdog", c => monitor(c, due, env.BUILD_SHA, async text => {
-        attempted = true;
-        await telegram(env, text);
-      }));
+        try { await telegram(env, text); }
+        catch { deliveryFailed = true; throw Error("Unacknowledged Telegram notice"); }
+      }, channel, window));
     } catch {
-      // If the database is unavailable the watchdog still owns an independent delivery path.
-      if (!attempted) await telegram(env, "Aegis paper watchdog cannot verify completion. Check the monitor and database.").catch(() => {});
+      // Even without PostgreSQL, a deterministic per-slot signal reaches
+      // Workers Logs. The monitor threshold groups duplicate outage reports.
+      if (Date.now() >= window.end) return;
+      const fault = signal(deliveryFailed ? "delivery" : "database", due);
+      emit(fault);
+      if (!deliveryFailed && channel === "telegram")
+        await telegram(env, "Aegis paper watchdog cannot verify completion. [" + fault.id + "]").catch(() => {});
       throw Error("Aegis watchdog could not verify or deliver status");
     }
   },

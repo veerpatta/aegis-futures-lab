@@ -8,8 +8,10 @@ CREATE TABLE aegis_private.scheduler_control (
   singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
   mode text NOT NULL DEFAULT 'legacy' CHECK (mode IN ('legacy','paused','cloudflare')),
   build text CHECK (build ~ '^[0-9a-f]{40}$'),
-  active_from timestamptz,
-  CHECK (mode <> 'cloudflare' OR (active_from IS NOT NULL AND build IS NOT NULL))
+  active_from timestamptz, active_until timestamptz,
+  CHECK (mode <> 'cloudflare' OR (build IS NOT NULL AND active_from IS NOT NULL AND active_until IS NOT NULL
+    AND isfinite(active_from) AND isfinite(active_until)
+    AND active_until-active_from BETWEEN interval '10 minutes' AND interval '2 hours'))
 );
 INSERT INTO aegis_private.scheduler_control DEFAULT VALUES;
 CREATE TABLE aegis_private.scheduler_attempt (
@@ -29,14 +31,24 @@ CREATE UNIQUE INDEX scheduler_single_commit ON aegis_private.scheduler_attempt(s
   WHERE state IN ('committed','skipped');
 CREATE TABLE aegis_private.scheduler_watch (
   singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
-  checked timestamptz, incident jsonb
+  checked timestamptz, incident jsonb, last_notice timestamptz
 );
 INSERT INTO aegis_private.scheduler_watch DEFAULT VALUES;
 REVOKE ALL ON aegis_private.scheduler_control, aegis_private.scheduler_attempt, aegis_private.scheduler_watch
   FROM PUBLIC, anonymous, authenticated;
 GRANT SELECT ON aegis_private.scheduler_control, aegis_private.scheduler_attempt TO aegis_scheduler, aegis_watchdog;
 GRANT INSERT, UPDATE (state,stage,finished,receipt) ON aegis_private.scheduler_attempt TO aegis_scheduler;
-GRANT SELECT, UPDATE (checked,incident) ON aegis_private.scheduler_watch TO aegis_watchdog;
+GRANT SELECT, UPDATE (checked,incident,last_notice) ON aegis_private.scheduler_watch TO aegis_watchdog;
+CREATE TABLE aegis_private.scheduler_notice (
+  id text PRIMARY KEY, incident_id text NOT NULL, due timestamptz NOT NULL UNIQUE,
+  kind text NOT NULL CHECK(kind IN ('opened','reminder','recovered')), reason text NOT NULL,
+  channel text NOT NULL CHECK(channel IN ('workers-logs','telegram')),
+  emitted_at timestamptz, telegram_ack_at timestamptz,
+  CHECK (telegram_ack_at IS NULL OR (channel='telegram' AND emitted_at IS NOT NULL))
+);
+REVOKE ALL ON aegis_private.scheduler_notice FROM PUBLIC, anonymous, authenticated;
+GRANT SELECT, INSERT(id,incident_id,due,kind,reason,channel), UPDATE(emitted_at,telegram_ack_at)
+  ON aegis_private.scheduler_notice TO aegis_watchdog;
 
 ALTER TABLE public.experiment_runs DROP CONSTRAINT experiment_runs_trigger_check,
   ADD CONSTRAINT experiment_runs_trigger_check CHECK (trigger IN ('neon','github','manual','test','cloudflare'));
@@ -50,7 +62,8 @@ BEGIN
   SELECT * INTO STRICT ctrl FROM aegis_private.scheduler_control WHERE singleton FOR SHARE;
   SELECT * INTO STRICT a FROM aegis_private.scheduler_attempt WHERE id=attempt AND state='running' FOR UPDATE;
   IF session_user <> 'aegis_scheduler' OR ctrl.mode <> 'cloudflare' OR a.build <> ctrl.build
-    OR a.slot < ctrl.active_from THEN RETURN 'fenced'; END IF;
+    OR a.slot < ctrl.active_from OR a.slot + interval '10 minutes' > ctrl.active_until
+    OR clock_timestamp() >= ctrl.active_until THEN RETURN 'fenced'; END IF;
   IF NOT pg_try_advisory_xact_lock(hashtextextended('aegis:paper-scheduler',0)) THEN RETURN 'busy'; END IF;
   IF EXISTS (SELECT FROM aegis_private.scheduler_attempt WHERE slot=a.slot AND state IN ('committed','skipped'))
     THEN RETURN 'duplicate'; END IF;
@@ -69,11 +82,12 @@ GRANT EXECUTE ON FUNCTION aegis_private.claim_slot(bigint) TO aegis_scheduler;
 -- cutover. Administrators with DDL rights can always remove database guards.
 CREATE FUNCTION aegis_private.guard_scheduler() RETURNS trigger LANGUAGE plpgsql
 SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE owner_mode text;
+DECLARE owner_mode text; starts timestamptz; expires timestamptz;
 BEGIN
-  SELECT mode INTO STRICT owner_mode FROM aegis_private.scheduler_control WHERE singleton FOR SHARE;
+  SELECT mode,active_from,active_until INTO STRICT owner_mode,starts,expires FROM aegis_private.scheduler_control WHERE singleton FOR SHARE;
   IF (owner_mode='legacy' AND session_user <> 'aegis_scheduler') OR
     (owner_mode='cloudflare' AND session_user='aegis_scheduler'
+     AND clock_timestamp() >= starts AND clock_timestamp() < expires
      AND current_setting('aegis.scheduler_tx',true) = pg_current_xact_id()::text) THEN RETURN NEW; END IF;
   RAISE EXCEPTION 'Aegis paper scheduler writer fenced';
 END $$;
@@ -136,6 +150,91 @@ END $$;
 GRANT SELECT ON public.experiment_overview, public.experiment_trades, aegis_private.lab_order_flow TO aegis_scheduler;
 GRANT SELECT,INSERT ON aegis_private.lab_registrations,aegis_private.lab_observations TO aegis_scheduler;
 
+-- The former Neon /tick was also the only in-app command consumer. Expose
+-- just the locked command, never the command table, identity or auth tables.
+-- The private capability lives for this transaction only and is consumed
+-- before commit. RLS restricts the four campaign registration INSERT grants.
+CREATE TABLE aegis_private.scheduler_owner_lock (
+  tx xid8 PRIMARY KEY, command_id text UNIQUE NOT NULL, start_id text, authorized boolean NOT NULL
+);
+REVOKE ALL ON aegis_private.scheduler_owner_lock FROM PUBLIC, anonymous, authenticated, aegis_scheduler, aegis_watchdog;
+
+CREATE FUNCTION aegis_private.scheduler_owner_next(attempt bigint)
+RETURNS TABLE(id text,action text,reason text,expected_experiment_id text,authorized boolean)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE cmd public.admin_control_commands; exp public.experiments; ok boolean; target text;
+BEGIN
+  IF session_user <> 'aegis_scheduler' OR current_setting('aegis.scheduler_tx',true) IS DISTINCT FROM pg_current_xact_id()::text
+      OR NOT EXISTS (SELECT FROM aegis_private.scheduler_attempt a JOIN aegis_private.scheduler_control c ON c.singleton
+        WHERE a.id=attempt AND a.state='running' AND c.mode='cloudflare' AND a.build=c.build
+        AND a.slot>=c.active_from AND clock_timestamp()<least(c.active_until,a.slot+interval '10 minutes'))
+    THEN RAISE EXCEPTION 'No active claim'; END IF;
+  SELECT q.* INTO cmd FROM public.admin_control_commands q WHERE q.status='pending' ORDER BY q.created_at LIMIT 1 FOR UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+  PERFORM 1 FROM neon_auth."user" u JOIN private_research.aegis_owner o ON o.user_id=u.id::text
+    WHERE o.singleton AND o.user_id=cmd.owner_id AND u.role='admin' AND NOT COALESCE(u.banned,false) FOR SHARE OF u;
+  ok := FOUND;
+  IF ok AND cmd.action='start' THEN
+    SELECT e.* INTO exp FROM public.experiments e WHERE e.lineage='learner'
+      ORDER BY (e.status IN ('active','paused')) DESC,e.campaign DESC LIMIT 1;
+    IF cmd.expected_experiment_id IS NOT DISTINCT FROM exp.id AND (exp.id IS NULL OR exp.status IN ('locked','stopped'))
+      AND NOT EXISTS (SELECT FROM public.experiment_positions p JOIN public.experiments e ON e.id=p.experiment_id
+        WHERE e.lineage='learner' AND p.status IN ('open','pending_fill')) THEN
+      target := 'learner-' || (coalesce(exp.campaign,0)+1);
+    END IF;
+  END IF;
+  INSERT INTO aegis_private.scheduler_owner_lock VALUES(pg_current_xact_id(),cmd.id,target,ok);
+  RETURN QUERY SELECT cmd.id,cmd.action,CASE WHEN ok THEN cmd.reason END,cmd.expected_experiment_id,ok;
+END $$;
+CREATE FUNCTION aegis_private.scheduler_can_start(target text) RETURNS boolean LANGUAGE sql VOLATILE
+SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT session_user='aegis_scheduler' AND EXISTS (SELECT FROM aegis_private.scheduler_owner_lock
+    WHERE tx=pg_current_xact_id() AND authorized AND start_id=target)
+$$;
+CREATE FUNCTION aegis_private.scheduler_owner_audit(key text) RETURNS boolean LANGUAGE sql VOLATILE
+SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT session_user='aegis_scheduler' AND EXISTS (SELECT FROM aegis_private.scheduler_owner_lock
+    WHERE tx=pg_current_xact_id() AND authorized AND 'owner-command:'||command_id=key)
+$$;
+REVOKE ALL ON FUNCTION aegis_private.scheduler_owner_audit(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION aegis_private.scheduler_owner_audit(text) TO aegis_scheduler;
+CREATE POLICY scheduler_owner_audit ON public.experiment_changes AS RESTRICTIVE FOR INSERT TO aegis_scheduler
+  WITH CHECK (actor <> 'owner' OR aegis_private.scheduler_owner_audit(event_key));
+CREATE FUNCTION aegis_private.scheduler_owner_finish(command text, outcome text, message text)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE ok boolean;
+BEGIN
+  DELETE FROM aegis_private.scheduler_owner_lock WHERE tx=pg_current_xact_id() AND command_id=command RETURNING authorized INTO STRICT ok;
+  IF session_user <> 'aegis_scheduler' OR NOT EXISTS
+    (SELECT FROM aegis_private.scheduler_control WHERE singleton AND mode='cloudflare' AND active_until>clock_timestamp())
+    OR (outcome='applied' AND (NOT ok OR NOT EXISTS
+     (SELECT FROM public.experiment_changes WHERE event_key='owner-command:'||command AND actor='owner')))
+    THEN RAISE EXCEPTION 'Unverified owner result'; END IF;
+  UPDATE public.admin_control_commands SET status=outcome, completed_at=clock_timestamp(),result=message
+    WHERE id=command AND status='pending';
+  IF NOT FOUND THEN RAISE EXCEPTION 'Owner command changed'; END IF;
+END $$;
+REVOKE ALL ON FUNCTION aegis_private.scheduler_owner_next(bigint), aegis_private.scheduler_can_start(text),
+  aegis_private.scheduler_owner_finish(text,text,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION aegis_private.scheduler_owner_next(bigint), aegis_private.scheduler_can_start(text),
+  aegis_private.scheduler_owner_finish(text,text,text) TO aegis_scheduler;
+DO $$
+DECLARE tab text;
+BEGIN
+  FOREACH tab IN ARRAY ARRAY['experiments','experiment_account','experiment_model_versions','experiment_pointer'] LOOP
+    IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid=format('public.%I',tab)::regclass)
+      THEN RAISE EXCEPTION 'Registration requires row security'; END IF;
+    EXECUTE format('CREATE POLICY scheduler_registration ON public.%I AS RESTRICTIVE FOR INSERT TO aegis_scheduler
+      WITH CHECK (aegis_private.scheduler_can_start(%I))',tab,CASE WHEN tab='experiments' THEN 'id' ELSE 'experiment_id' END);
+  END LOOP;
+END $$;
+GRANT INSERT(id,lineage,campaign,mode,status,capital,risk,prereg,prereg_hash,data_label,seed,started_at,execution_clock,execution_version,simulation_from)
+  ON public.experiments TO aegis_scheduler;
+GRANT INSERT(experiment_id,equity,peak,day_start_equity) ON public.experiment_account TO aegis_scheduler;
+GRANT INSERT(id,experiment_id,kind,spec,spec_hash,week_key,registered_at,artifact,artifact_hash,status,status_reason)
+  ON public.experiment_model_versions TO aegis_scheduler;
+GRANT INSERT(experiment_id,model_version_id,change_id,updated_at) ON public.experiment_pointer TO aegis_scheduler;
+
 -- The monitor sees only paper health metadata and can update only its own incident.
 CREATE VIEW aegis_private.scheduler_health WITH (security_barrier=true) AS
   SELECT a.id, a.slot, a.started, a.finished, a.state, a.stage, a.receipt,
@@ -155,6 +254,12 @@ CREATE VIEW aegis_private.scheduler_streams WITH (security_barrier=true) AS
     max(signal_ts) AS newest FROM public.signals GROUP BY 1;
 CREATE VIEW aegis_private.scheduler_summary WITH (security_barrier=true) AS
   SELECT (SELECT min(ran_at) FROM public.engine_runs) AS first_run,
-    (SELECT coalesce(max(stuck_orders),0) FROM public.experiment_health WHERE lineage='learner') AS stuck;
+    -- Match experiment_health without inheriting its security_invoker requirement.
+    -- The monitor receives a count and no access to individual positions.
+    (SELECT coalesce(max(n),0) FROM (
+      SELECT count(*) AS n FROM public.experiment_positions p JOIN public.experiments e ON e.id=p.experiment_id
+      WHERE e.lineage='learner' AND e.status IN ('active','paused','locked')
+        AND p.status='pending_fill' AND p.updated_at<now()-interval '60 minutes' GROUP BY e.id
+    ) AS counts) AS stuck;
 GRANT SELECT ON aegis_private.scheduler_health, aegis_private.scheduler_streams, aegis_private.scheduler_summary TO aegis_watchdog;
 COMMIT;
