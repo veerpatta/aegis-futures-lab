@@ -9,7 +9,7 @@ WITH control AS (
   FROM aegis_private.scheduler_control c CROSS JOIN aegis_private.scheduler_watch w
   WHERE c.singleton AND w.singleton AND c.mode IN ('paused','cloudflare')
 ), raw AS (
-  SELECT h.slot,h.state,h.finished,a.build, h.stage,
+  SELECT h.slot,h.state,h.finished,a.build, h.stage,h.receipt IS NULL AS absent,
     count(*) FILTER(WHERE h.state IN ('committed','skipped')) OVER (PARTITION BY h.slot) AS writes,
     h.verified IS TRUE AND h.started>=h.slot AND h.finished>=h.started
     AND h.finished<=least(c.at,h.slot+interval '10 minutes')
@@ -28,7 +28,10 @@ WITH control AS (
     WHEN state='replay' THEN 'replay'
     WHEN state='failed' THEN 'failed'
     WHEN state NOT IN ('committed','skipped') THEN 'unconfirmed'
-    WHEN writes<>1 OR matched IS NOT TRUE THEN 'failed'
+    WHEN writes<>1 THEN 'failed'
+    -- A holiday rest has no receipt. Calendar authorization is not available here.
+    WHEN state='skipped' AND absent THEN 'unconfirmed'
+    WHEN matched IS NOT TRUE THEN 'failed'
     WHEN stopped THEN 'rest'
     WHEN complete IS NOT TRUE OR watermark IS NULL OR needed IS NULL
       OR backlog IS NULL OR backlog<0 OR watermark<previous THEN 'failed'

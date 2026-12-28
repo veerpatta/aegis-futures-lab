@@ -19,14 +19,15 @@ async function prove(){
  insert into aegis_private.scheduler_attempt values(1,repeat('a',40));
  insert into aegis_private.scheduler_health values(1,${slotTs},${slotTs},${slotTs}+interval '2 minutes','committed','private',true,
  '{"source":4,"batch":"engine:4","tick":6,"forward":true,"lab":"ok","backlog":0,"components":[],"before":5,"dataAsOf":10,"requiredThrough":10,"private":"hidden"}');`);
- await db.exec(`insert into aegis_private.scheduler_attempt select i,repeat('a',40) from generate_series(2,5) i;
+ await db.exec(`insert into aegis_private.scheduler_attempt select i,repeat('a',40) from generate_series(2,6) i;
  insert into aegis_private.scheduler_health
- select i,slot-d,started-d,finished-d,'committed',stage,verified,receipt||patch
+ select i,slot-d,started-d,finished-d,case when i=6 then 'skipped' else 'committed' end,stage,verified,receipt||patch
  from aegis_private.scheduler_health cross join (values
  (2,interval '15 minutes','{"backlog":3}'::jsonb),
  (3,interval '30 minutes','{"stopped":true}'::jsonb),
  (4,interval '45 minutes','{"before":10}'::jsonb),
- (5,interval '60 minutes','{"requiredThrough":12}'::jsonb)) as t(i,d,patch) where id=1;`);
+ (5,interval '60 minutes','{"requiredThrough":12}'::jsonb),
+ (6,interval '75 minutes',null::jsonb)) as t(i,d,patch) where id=1;`);
  await db.exec(read("paper-health"));
  for(const role of ["anonymous","authenticated"]){
   await db.exec("set role "+role);
