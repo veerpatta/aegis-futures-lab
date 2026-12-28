@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg";
 import { bufferAlerts, sendTelegram } from "@/scripts/engine/notify";
 import { PgStore } from "@/lib/experiment/store-pg";
-import { windowFor, type Window } from "./window";
+import { scheduledMinute, windowFor, type Window } from "./window";
 import { database, type Deployment, type Event } from "./database";
 import { pipeline, type Pipeline, type Stage } from "./pipeline";
 import { CRONS, DEADLINE, slotAt, type Slot } from "./slots";
@@ -63,10 +63,12 @@ export default {
   async scheduled(event: Event, env: Deployment) {
     event.noRetry();
     if (env.ENABLED !== "true") return;
-    const window = windowFor(env, event.scheduledTime, false);
+    const started = Date.now(), minute = scheduledMinute(event.scheduledTime, started);
+    if (minute === null) return;
+    const window = windowFor(env, minute, false, started);
     if (!window) return;
     if (!["0", "1"].includes(process.env.BOT_POLICY_FREEZE ?? "")) throw Error("Policy switch not configured");
-    const started = Date.now(), slot = slotAt(event.scheduledTime);
+    const slot = slotAt(minute);
     if (!slot || event.cron !== CRONS[slot.index]) throw Error("Unexpected engine timer");
     try {
       const result = await database(env, "scheduler", c => executeSlot(c, slot, started, env.BUILD_SHA, pipeline, window));

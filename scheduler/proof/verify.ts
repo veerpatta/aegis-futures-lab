@@ -4,6 +4,7 @@ import { executeSlot } from "../engine";
 import { pipeline, type Pipeline } from "../pipeline";
 import { monitor, observations, transition } from "../watchdog";
 import { latestProblem, reconcile, slotAt, MINUTE } from "../slots";
+import { scheduledMinute } from "../window";
 import { AS_OF, chart } from "./synthetic";
 import { SHA, seed } from "./seed";
 
@@ -87,7 +88,14 @@ export async function verify(host: string, port: number, database: string) {
       (SELECT count(*)::int FROM experiment_account WHERE data_as_of IS NOT NULL) AS advanced`)).rows[0];
     const rolledBack = await tally();
     assert(Object.values(rolledBack).every(x => x === 0));
-    const results = await Promise.all([a, b].map(c => executeSlot(c, slot, started, SHA, exercise)));
+    // Two distinct provider timestamps for one minute must contend for
+    // precisely the same SQL key. Translate both by the same fixture delta.
+    const providerOffsets = [7852, 59999];
+    const results = await Promise.all([a, b].map((c,i) => {
+      const due = scheduledMinute(AS_OF + providerOffsets[i], AS_OF + MINUTE);
+      assert.equal(due, AS_OF);
+      return executeSlot(c, { ...slot, ms: due + (slot.ms - AS_OF) }, started, SHA, exercise);
+    }));
     assert.deepEqual(results.map(r => r.state).sort(), ["committed", "duplicate"]);
     const saved = await tally();
     assert.deepEqual([saved.sources, saved.batches, saved.ticks, saved.labs, saved.advanced], [1, 1, 1, 1, 1]);
@@ -119,7 +127,7 @@ export async function verify(host: string, port: number, database: string) {
     await allowed("UPDATE aegis_private.scheduler_control SET mode='legacy'");
     await allowed("INSERT INTO engine_runs(status,source) VALUES ('ok','github-actions')");
     assert.equal((await executeSlot(a, slot, started, SHA, forbidden)).state, "fenced");
-    console.log(JSON.stringify({ proof: "PostgreSQL isolated paper fixture", rolledBack, saved, alerts: logs,
+    console.log(JSON.stringify({ proof: "PostgreSQL isolated paper fixture", providerOffsets, rolledBack, saved, alerts: logs,
       oldWriter: "blocked", rollback: "legacy only", delayedProvenance: replay.provenance, report }));
   } finally {
     Date.now = actualNow; globalThis.fetch = original;

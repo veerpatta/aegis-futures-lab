@@ -2,10 +2,10 @@ import type { PoolClient } from "pg";
 import expected from "@/lib/engine/expected-streams.json";
 import { tradingDaysBetween } from "@/lib/time/trading-days";
 import { database, type Deployment, type Event } from "./database";
-import { GRACE, latestProblem, reconcile, slotAt, WATCH_CRONS, type Observation, type Incident } from "./slots";
+import { GRACE, MINUTE, latestProblem, reconcile, slotAt, WATCH_CRONS, type Observation, type Incident } from "./slots";
 
 import { emit, flush, nextNotice, noticeText, signal, type Channel, type Notify } from "./alerts";
-import { utc, windowFor, type Window } from "./window";
+import { scheduledMinute, utc, windowFor, type Window } from "./window";
 
 interface WatchDeployment extends Deployment { ALERT_MODE?: string; PROBE_UTC?: string; TELEGRAM_BOT_TOKEN?: string; TELEGRAM_CHAT_ID?: string }
 
@@ -86,18 +86,31 @@ export async function monitor(c: PoolClient, due: number, sha: string, notify: N
   }
 }
 
+function probe(target: string, cron: string, minute: number | null, now: number) {
+  const skip = (reason: string) => console.info({ event: "aegis_paper_probe_skipped", reason,
+    slot_utc: minute === null ? null : new Date(minute).toISOString() });
+  if (minute === null) return skip("invalid_or_future_timestamp");
+  let expected: number;
+  try { expected = utc(target); } catch { return skip("invalid_target"); }
+  if (expected !== minute) return skip("different_minute");
+  if (now >= minute + 2 * MINUTE) return skip("expired");
+  const slot = slotAt(minute - GRACE);
+  if (!slot || cron !== WATCH_CRONS[slot.index]) return skip("unexpected_timer");
+  emit(signal("probe", minute));
+}
+
 export default {
   async scheduled(event: Event, env: WatchDeployment) {
     event.noRetry();
-    const due = event.scheduledTime - GRACE;
+    const started = Date.now(), minute = scheduledMinute(event.scheduledTime, started);
     if (env.ENABLED !== "true") {
       // Separate one-slot delivery drill. Never opens a socket or touches state.
-      if (env.ALERT_MODE === "workers-logs" && env.PROBE_UTC && utc(env.PROBE_UTC) === event.scheduledTime &&
-          Date.now() >= event.scheduledTime && Date.now() < event.scheduledTime + 120000 &&
-          event.cron === WATCH_CRONS[slotAt(due)?.index ?? -1]) emit(signal("probe", event.scheduledTime));
+      if (env.ALERT_MODE === "workers-logs" && env.PROBE_UTC) probe(env.PROBE_UTC, event.cron, minute, started);
       return;
     }
-    const window = windowFor(env, event.scheduledTime, true);
+    if (minute === null) return;
+    const due = minute - GRACE;
+    const window = windowFor(env, minute, true, started);
     if (!window) return;
     const channel = env.ALERT_MODE;
     if (channel !== "workers-logs" && channel !== "telegram") throw Error("Choose a watchdog channel");

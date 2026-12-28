@@ -71,6 +71,16 @@ Workers, so keep an external operator check on the monitor's own last checked ti
 
 ## Follow-up decisions
 
+- The operator saw a 09:40 UTC drill on December 28, 2026 with a logged
+  scheduled time of 1798450807 seconds. The old module returned success
+  without a probe for both +7 s and +7.852 s in a local workerd replay.
+  The [scheduled handler](https://developers.cloudflare.com/workers/runtime-apis/handlers/scheduled/)
+  receives Unix milliseconds. Reject invalid units and future times first.
+  Use the start of that same UTC minute for the slot and all deadlines.
+  The permissible offset is 0 through 59,999 ms. Require the exact cron
+  and calendar match. Never derive a slot from the invocation clock.
+  The original start and database finish times retain their precision.
+  No database migration or trigger change is required for this correction.
 - The prior default deployments have no triggers. This is a replacement for the
   unapplied migration, not a second migration on top of it. Stop if any scheduler
   role or object already exists. Never apply both versions.
@@ -210,8 +220,8 @@ The release operator found Workers Logs in the account monitor picker.
 Verify the actual custom field using query preview. Do not substitute an
 invocation count for the event filter.
 
-1. In Observability → Alerts → Monitors, create a new account-scoped Threshold
-   monitor named Aegis paper watchdog. Select Workers Logs (logs.workersLogs),
+1. In Observability → Alerts → Monitors, verify the existing account-scoped Threshold
+   monitor for the Aegis paper watchdog. Select Workers Logs (logs.workersLogs),
    metric COUNT, and combine these three exact filters with AND.
 
    | Field | Equality value |
@@ -223,19 +233,21 @@ invocation count for the event filter.
    Use count greater than 0 over the previous 15 minutes. Evaluate every
    5 minutes if supported, otherwise use Default and verify it is at most
    10 minutes. Use one-hour repeat notifications. Select only Raj's approved
-   email destination. Do not change existing monitors or account settings.
-   For affirmative recovery email create a separate monitor with the same
-   settings, level info and event aegis_paper_recovery. An alert window aging
-   out is not a verified recovery.
+   email destination. Keep existing monitors and account settings intact.
+   The account's five monitors are already allocated. Verify recovery in
+   Workers Logs at level info with event aegis_paper_recovery and match its
+   incident_id to the durable notice and a healthy receipt. No recovery
+   email is configured. An alert window aging out is not a verified recovery.
 
 2. Run the following one-slot drill on the watchdog only after the alert
    destination is approved. Choose PROBE_UTC at an actual future watcher
    minute (10/25/40/55 in the daytime, 10 at night) at least 20 minutes away.
    Use the exact format YYYY-MM-DDTHH:MM:00Z. The probe configuration leaves
    ENABLED false. Only its matching event within two minutes of the specified
-   time emits an error with kind probe. It cannot connect to a database.
-   If dashboard discovery needs a prior sample, use a first drill for that
-   and repeat with a new time after saving the monitor.
+   minute emits an error with kind probe. Check that slot_utc is precisely
+   the target minute. A skipped drill logs aegis_paper_probe_skipped at info
+   level with a reason and the provider minute, or null for a rejected time.
+   Neither path connects to a database. Use a new future slot for each drill.
 
 ```sh
 wrangler deploy --config scheduler/wrangler.watchdog.json --env probe \
