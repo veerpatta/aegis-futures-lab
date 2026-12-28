@@ -6,7 +6,7 @@ export const build = "c".repeat(40);
 const watermarks = { available: { MES: unix(17), MNQ: unix(17) }, settlementSeconds: 1800, MES: unix(47), MNQ: unix(47) };
 const publication = "engine:321";
 export const counts = { bars: 6, taken: 0, decisions: 0, publication, dataAsOf: unix(47), backlog: 0,
-  sourceAvailable: watermarks.available, sourceReady: { MES: unix(47), MNQ: unix(47) }, sourceSettlementSeconds: 1800 };
+  freshness: { MES: "current", MNQ: "current" }, sourceAvailable: watermarks.available, sourceReady: { MES: unix(47), MNQ: unix(47) }, sourceSettlementSeconds: 1800 };
 export const paper_health = { asOf: unix(0), build, window: { start: unix(6), end: unix(-19) }, paused: false,
   verifiedSlot: unix(6), watchSlot: unix(6), incident: false, failedStage: null };
 export const engine = { id: 321, status: "ok", ran_at: iso(5.8), source: "cloudflare", signals_created: 0, message: null };

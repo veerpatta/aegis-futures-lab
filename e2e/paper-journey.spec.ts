@@ -124,11 +124,11 @@ for (const width of [360, 390, 1440]) test(`${width}px · first glance, keyboard
   await shot(page, `${width}-decision`);
   await page.getByRole("navigation").getByRole("link", { name: /^Learn\b/ }).click();
   const markets = region(page, "Market comparison");
-  await expect(markets).toContainText("Micro S&P 500");
-  await expect(markets).toContainText("Micro Nasdaq-100");
+  await expect(markets).toContainText("Micro E-mini S&P 500");
+  await expect(markets).toContainText("Micro E-mini Nasdaq-100");
   await expect(markets).toContainText("$49.00");
   await expect(markets).toContainText("$90.60");
-  await expect(markets).toContainText("Replay · 1 decisions");
+  await expect(markets).toContainText("Replay · 1 decision,");
   await expect(region(page, "Weekly verdict")).toContainText("$41.60");
   await expect(region(page, "Rule comparison")).toContainText("4 of 60 timely results");
   await expect(region(page, "System checks")).toContainText("No new setup");
@@ -179,7 +179,13 @@ test("cold start, outage, limits, expired permission, invalid read, retry and ve
     api.state = state;
     await refresh(page);
     await expect(card.getByRole("status")).toContainText(title);
-    if (state === "lock") await expect(card.getByRole("link", { name: /Review limits/ })).toBeVisible();
+    if (state === "lock") {
+      await card.getByRole("button", { name: /Review limits/ }).click();
+      const dialog = page.getByRole("dialog", { name: "Virtual account rules" });
+      await expect(dialog).toContainText("$400");
+      await dialog.getByRole("button", { name: "Close" }).click();
+      await expect(dialog).toHaveCount(0);
+    }
   }
   api.state = "normal";
   await card.getByRole("button", { name: "Try again" }).click();

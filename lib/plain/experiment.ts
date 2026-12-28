@@ -261,7 +261,7 @@ export function expLimits(risk?: { singleContractMax?: number; capital?: number;
   const limits = { ...EXP_RISK, ...risk };
   return [
     `Starts with ${usd(limits.capital)} of virtual money. Nothing here can place a real order.`,
-    `At most ${usd(limits.riskPerTrade)} at risk on one trade, and ${usd(limits.totalOpenRisk)} across open trades at once.`,
+    `The usual limit is ${usd(limits.riskPerTrade)} per trade. All open trades together may risk at most ${usd(limits.totalOpenRisk)}.`,
     ...(risk?.singleContractMax
       ? [`When a single contract alone risks more than ${usd(limits.riskPerTrade)} but no more than ${usd(risk.singleContractMax)}, it may take that one contract, still inside the open and daily limits.`]
       : []),

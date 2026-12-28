@@ -56,9 +56,11 @@ const missed = { source: "The price check failed.", market: "Both markets could 
   publish: "Prices did not reach the learner.", learner: "The learner did not finish.",
   forward: "The separate comparison failed.", delivery: "The alert could not be delivered." };
 export function safeSchedule(s: SlotReport | null, now: number): SlotReport | null {
-  const validSlot = (x: number | null) => x === null || (intended(x) && x <= now);
-  if (!s || !hash(s.build) || !Number.isFinite(s.asOf) || now < s.asOf || now - s.asOf > 120 ||
-      typeof s.paused !== "boolean" || (!s.paused && (!s.window || !validWindow(s.window))) ||
+  if (!s) return null;
+  const validSlot = (x: number | null) => x === null || (intended(x) && x <= s.asOf);
+  if (!hash(s.build) || !Number.isFinite(s.asOf) || now < s.asOf || now - s.asOf > 120 ||
+      typeof s.paused !== "boolean" || (!s.paused && !s.window) ||
+      (s.window !== null && (!s.window || !validWindow(s.window))) ||
       !validSlot(s.verifiedSlot) || !validSlot(s.watchSlot) ||
       !(s.incident === null || typeof s.incident === "boolean") ||
       (s.failedStage !== null && !Object.hasOwn(missed, s.failedStage))) return null;
@@ -82,7 +84,10 @@ export function paperStatus(input: StatusInput) {
   const eligible = w ? slots(w.start, w.end).filter(t => covers(w, t) && exchange(t) === "open") : [];
   const next = now ? eligible.find(t => t > now) ?? null : null;
   const due = now ? eligible.filter(t => t <= now).at(-1) : undefined;
-  const verified = !!proof && proof.slot === s?.verifiedSlot && proof.build === s.build;
+  const matched = !!proof && !!s && o?.experiment.mode === "live" && proof.slot === s.verifiedSlot &&
+    proof.build === s.build && proof.finished <= s.asOf && (!w || proof.slot < w.end);
+  const verified = matched && s.incident === false && s.failedStage === null &&
+    s.watchSlot === proof.slot && s.asOf >= proof.slot + GRACE;
   const result = (key: string, title: string, detail: string, mood: BotMood = "resting", moving = false) =>
     ({ key, title, detail, mood, moving, proof, verified, schedule: s, next });
   if (!online) return result("offline", "Offline for now", o ? "Saved figures only. Reconnect to check for new results." : "Reconnect to read the account.", "offline");
@@ -115,7 +120,7 @@ export function paperStatus(input: StatusInput) {
   if (session !== "open") return result("closed", session === "reopening" ? "Waiting for delayed prices" : "Market closed",
     ({ weekend: "Weekend break.", holiday: "Exchange holiday.", early: "The market closed early.", break: "Daily market break.",
        reopening: "The market just reopened. The first settled prices take time." })[session]);
-  if (due && (!verified || proof?.slot !== due)) {
+  if (due && (!matched || proof?.slot !== due)) {
     if (now >= due + DEADLINE) return result("missing", "Check not confirmed", "An approved slot ended without a verified result.", "attention");
     return result("waiting", now >= due + GRACE ? "Check is late" : "Waiting for a result", "A scheduled start alone does not confirm completion.");
   }
@@ -123,21 +128,25 @@ export function paperStatus(input: StatusInput) {
   if (a.backlog_count || c?.backlog) return result("backlog", "Catching up", "Earlier prices are still being processed. Replay stays separate.");
   const available = c?.sourceAvailable as Pair | undefined;
   if (available && (!bar(available.MES) || !bar(available.MNQ))) return result("partial", "One market is missing", "Both delayed price feeds are needed.");
+  const feeds = c?.freshness as { MES?: string; MNQ?: string } | undefined;
+  const states = [feeds?.MES, feeds?.MNQ];
+  if (feeds && states.some(v => !v || !["current","delayed","stale"].includes(v)))
+    return result("partial", "One market is missing", "Both delayed price feeds are needed.");
   const ages = (["MES", "MNQ"] as const).map(k => now - (available?.[k] ?? NaN));
-  const old = a.stale_symbols?.length || a.unpriced_positions || ages.some(age => age > STALE_BAR_AGE_MIN * MIN) ||
+  const old = states.includes("stale") || a.stale_symbols?.length || a.unpriced_positions || ages.some(age => age > STALE_BAR_AGE_MIN * MIN) ||
     (stamp(a.last_ok_tick_at) !== null && now - stamp(a.last_ok_tick_at)! > 45 * MIN);
   if (old) return result("stale", "Prices are out of date", "The last account figures may be old. A new check is needed.", "attention");
-  if (!proof || !verified || !w || due !== proof.slot) return result("unknown", "Schedule unverified",
+  if (!proof || !matched || !w || due !== proof.slot) return result("unknown", "Schedule unverified",
     proof ? "A check completed. The next approved check is unknown." : "There is no matching receipt for the latest price and learner check.");
-  if (s?.incident !== false || !s.watchSlot || s.watchSlot < proof.slot)
+  if (!verified)
     return result("watch", "Waiting for independent confirmation", "The price check and learner finished. The monitor has not confirmed this slot.");
   if (proof.finished > proof.slot + GRACE) return result("late", "Check finished late", "The result arrived after the monitor was due.");
-  if (ages.some(a => a > 20 * MIN)) return result("delay", "Prices are delayed", "The feed is running behind its usual delay.");
-  if (!Number.isInteger(c?.bars) || Number(c?.bars) < 1 || c?.dataAsOf !== Math.min(proof.mes, proof.mnq) - proof.settlement)
+  if (states.includes("delayed") || ages.some(a => a > 20 * MIN)) return result("delay", "Prices are delayed", "The feed is running behind its usual delay.");
+  if (!feeds || !Number.isInteger(c?.bars) || Number(c?.bars) < 1 || c?.dataAsOf !== Math.min(proof.mes, proof.mnq) - proof.settlement)
     return result("replay", "No fresh advance confirmed", "Older prices alone cannot confirm a new setup check.");
   if (o.open_positions.length) return result("open", "Following virtual trades", "The last completed check recorded an open or pending trade.", "managing", true);
   if (!inEntryWindow(now)) return result("hours", "Outside entry hours", "The market is open, but the rules do not allow an entry now.");
-  if (c?.decisions === 0 && typeof c.bars === "number" && c.bars > 0 && engine?.signals_created === 0)
+  if (c?.decisions === 0 && c.taken === 0 && typeof c.bars === "number" && c.bars > 0 && engine?.signals_created === 0)
     return result("quiet", "No new setup", "Both feeds were checked. No new idea reached the learner.");
   if (c?.taken === 0 && typeof c.decisions === "number" && c.decisions > 0)
     return result("skip", "Ideas skipped", "Open the last decision for the saved reason.");

@@ -87,7 +87,7 @@ export default function GuidePage() {
       <section className={styles.card}>
         <h2>Read the widgets</h2>
         <ul>
-          <li><b>Status card.</b> Look for the last matched check. It links both price feeds to the learner. A start request alone cannot show that it finished. Use the main button to open the last decision, see open trades or retry a failed read.</li>
+          <li><b>Status card.</b> Look for the last matched check. It links both price feeds to the learner. A start request alone cannot show that it finished. Use the main button to see open trades, open the last decision, check limits when locked or retry a failed read.</li>
           <li><b>Virtual balance.</b> The large amount includes the latest estimate on open trades. The result below counts finished trades after simulated costs. Today follows the New York trading day. All runs include earlier losses.</li>
           <li><b>Risk.</b> The largest fall is measured from a previous high in this run. Open risk shows the amount at stake down to the stops. A gap can lose more. Rules shows the limits saved for this run.</li>
           <li><b>Large winners.</b> Open the amounts explanation to see the result without the five best trades and without the five worst. Both are checks on how dependent the total is on a few trades. Nothing is removed.</li>
@@ -220,7 +220,7 @@ export default function GuidePage() {
         <h3>Meet the bot on Learn</h3>
         <p>Learn opens with the last recorded checks. Compare the original rule with the candidates and the optional AI opinion. Only the rule in charge can decide what goes into this virtual account.</p>
         <p>The weekly verdict covers seven days in this run. It counts trades by their simulated exit time and shows what changed in the saved versions. A replay can fill in an earlier day. A week without finished trades has no result to compare.</p>
-        <p>Both markets shows the Micro S&amp;P 500 and the Micro Nasdaq-100 separately. The worst fall here uses only finished trades in that market. The account also measures open trades. Neither a small sample nor one big winner proves an advantage.</p>
+        <p>Compare the Micro E-mini S&amp;P 500 and the Micro E-mini Nasdaq-100 side by side. The worst fall here uses only finished trades in that market. The account also measures open trades. Neither a small sample nor one big winner proves an advantage.</p>
         <p>Under each candidate, compare the last review with the ideas since it was registered. Only timely ideas scored by that version with a usable result can count toward fresh evidence. Replays stay separate. Unseen tests use later sessions held out from training.</p>
         <p>My learning notebook counts usable examples at the last recorded check. A repeat check can reuse the same examples. Possible check times show when a job could be requested. A time alone cannot guarantee delivery. Open the job log for recorded finishes.</p>
         <p>The payoff test asks if each idea’s target, stop and costs help make a better choice at the same estimated chance of winning. It has run only on made-up examples. It has no market result and cannot change a trade.</p>
@@ -386,6 +386,8 @@ export default function GuidePage() {
           <dd>The app is checking. A missing reading or an empty bell cannot confirm success.</dd>
           <dt>Last matched check</dt>
           <dd>The engine published both markets and the learner processed that batch. The recorded price time can be earlier because prices arrive late and must settle.</dd>
+          <dt>Last verified check</dt>
+          <dd>The independent monitor confirmed the same approved check. This does not guarantee another check.</dd>
           <dt>Schedule unverified</dt>
           <dd>The public app cannot confirm an approved test window or the independent monitor. It cannot promise the next check.</dd>
           <dt>Test window ended</dt>
@@ -472,7 +474,7 @@ export default function GuidePage() {
       </section>
 
       <p className={styles.foot}>
-        Matches the app as of 2026-12-28 (Practice checks, weekly verdict, rule comparisons and stored AI checks). A printable version of this guide lives in
+        Matches the app as of 2026-12-28 (Verified checks, account limits, weekly verdict and stored AI checks). A printable version of this guide lives in
         the project as{" "}
         <a href="https://github.com/veerpatta/aegis-futures-lab/blob/main/docs/user-manual.pdf" target="_blank" rel="noreferrer">
           docs/user-manual.pdf

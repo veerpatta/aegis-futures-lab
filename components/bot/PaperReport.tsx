@@ -9,6 +9,7 @@ import { usePaperStatus } from "@/components/providers/PaperStatusProvider";
 import { usePrivacy } from "@/components/providers/PrivacyProvider";
 import { useZone } from "@/components/providers/ZoneProvider";
 import type { ExpLearning } from "@/lib/experiment/view";
+import { CONTRACT_LABELS } from "@/lib/market/contracts";
 import { money } from "@/lib/format";
 import { activeRule } from "@/lib/paper-report/account";
 import { weeklyDigest, verdictLines, WEEK } from "@/lib/paper-report/digest";
@@ -27,6 +28,7 @@ export function HealthSummary() {
   const { zone } = useZone(), { schedule, proof } = status;
   const fmt = (n?: number | null) => n ? stampIn(n, zone) : "Unknown";
   const o = exp.data, run = health.lastRun;
+  const usual = (job: "learn" | "review") => health.nowSec ? fmt(nextLearningCheck(health.nowSec, job)) : "Unknown";
   function last(job: "review" | "learn" | "tick") {
     const row = o?.last_runs[job];
     if (!row) return "No receipt";
@@ -50,9 +52,9 @@ export function HealthSummary() {
           <div><dt>Prices processed through {fmt(proof.cutoff)}</dt><dd>The learner leaves {proof.settlement / 60} minutes for prices to settle. Outcomes may still be open.</dd></div>
         </>}
         <div><dt>Practice learner</dt><dd>{last("tick")}</dd></div>
-        <div><dt>Training examples</dt><dd>{last("learn")}</dd></div>
+        <div><dt>Training examples</dt><dd>{last("learn")} · Usual time {usual("learn")}</dd></div>
         <div><dt>Separate method training</dt><dd>{paper.data?.learning?.status === "ok" ? fmt(stamp(paper.data.learning.finished_at)) : "No confirmed finish"}</dd></div>
-        <div><dt>Weekly rule review</dt><dd>{last("review")}</dd></div>
+        <div><dt>Weekly rule review</dt><dd>{last("review")} · Usual time {usual("review")}</dd></div>
         <div><dt>Optional AI</dt><dd>Off in this app. Older studies are separate.</dd></div>
         <div><dt>Independent monitor</dt><dd>{schedule?.watchSlot ? `Last slot checked · ${fmt(schedule.watchSlot)}` : "No public confirmation"}. Alert delivery is separate.</dd></div>
         <div><dt>Test window</dt><dd>{schedule?.paused ? "Off" : schedule?.window ?
@@ -64,7 +66,7 @@ export function HealthSummary() {
             "Verified coverage and hours outside approved windows are unknown."}</dd></div>;
         })}
       </dl>
-      <p>A completed slot does not establish a full week of service. Benchmark results and digest delivery need separate receipts.</p>
+      <p>Usual times cannot confirm delivery. A completed slot does not establish a full week of service. Benchmark results and digest delivery need separate receipts.</p>
     </details>
   </section>;
 }
@@ -89,7 +91,7 @@ export function AtAGlance({ d, report }: { d: ExpLearning | null; report?: Repor
           `Review on ${fmt(latest.created_at)} · ${fresh?.decisions ?? "?"} of ${gates?.freshDecisions ?? "?"} timely results, ${fresh?.sessions ?? "?"} of ${gates?.freshSessions ?? "?"} sessions. ${latest.verdict === "inconclusive" ? "Not enough evidence to change the rule." : latest.verdict === "pass" ? "This review passed. Other requirements still apply." : "The comparison did not pass."}` :
           "No recorded review yet."}</p>;
       })}
-      <p>Possible next review for both sides · {next}. Delivery unconfirmed.</p>
+      <p>Usual review time · {next}. Scheduling unconfirmed.</p>
     </div>
     <div className={s.line}>
       <b>Optional AI opinion · off</b>
@@ -140,7 +142,7 @@ export function PaperReport({ d, report }: { d: ExpLearning | null; report?: Rep
       {!report || !flow ? <p className={s.unknown}>{report === null ?
         "The ledger could not be reconciled. The comparison is unavailable." : "Waiting for a complete ledger."}</p> : <>
         <table aria-label="Finished trades by market">
-          <thead><tr><th>After costs</th><th>Micro S&amp;P 500 <span>MES</span></th><th>Micro Nasdaq-100 <span>MNQ</span></th></tr></thead>
+          <thead><tr><th>After costs</th><th>{CONTRACT_LABELS.MES} <span>MES</span></th><th>{CONTRACT_LABELS.MNQ} <span>MNQ</span></th></tr></thead>
           <tbody>
             <tr><th scope="row">Finished</th>{report.markets.map(m => <td key={m.symbol}>{m.n}</td>)}</tr>
             <tr><th scope="row">Winners</th>{report.markets.map(m => <td key={m.symbol}>{m.wins}</td>)}</tr>
@@ -150,7 +152,7 @@ export function PaperReport({ d, report }: { d: ExpLearning | null; report?: Rep
           </tbody>
         </table>
         <p>The fall uses each market’s finished trades from its own highest result. Open trades can make the account’s fall different. Small samples can mislead.</p>
-        {report.timing.filter(t => t.decisions > 0).map(t => <p key={t.kind}><strong>{names[t.kind]}</strong> · {t.decisions} decisions, {t.n} finished {t.n > 0 && `· ${cash(t.net)}`}</p>)}
+        {report.timing.filter(t => t.decisions > 0).map(t => <p key={t.kind}><strong>{names[t.kind]}</strong> · {t.decisions} {t.decisions === 1 ? "decision" : "decisions"}, {t.n} finished {t.n > 0 && `· ${cash(t.net)}`}</p>)}
         <details>
           <summary>How {flow.decisions} distinct ideas became {report.total.n} finished trades</summary>
           <p>{flow.taken} taken · {flow.closed} closed, {flow.open} open, {flow.pending} waiting, {flow.cancelled} cancelled. {flow.skips} skipped.</p>

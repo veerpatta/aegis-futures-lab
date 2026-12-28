@@ -15,7 +15,6 @@ import { ENABLED, freshnessClock } from "@/lib/session-strength/model";
 
    Research numbers live on the other tabs and in folded sections. */
 
-import { useState } from "react";
 import Link from "next/link";
 import { useExperiment } from "@/components/providers/ExperimentProvider";
 import { usePaperStatus } from "@/components/providers/PaperStatusProvider";
@@ -31,7 +30,7 @@ import { useAi } from "@/components/ai/AiProvider";
 import { TradeRow } from "@/components/trades/TradeRow";
 import { useTrades } from "@/components/trades/useTrades";
 import { EquityChart, Sparkline } from "@/components/widgets/TradingWidgets";
-import BottomSheet from "@/components/ui/BottomSheet";
+import BottomSheet, { SheetClose } from "@/components/ui/BottomSheet";
 import { Term } from "@/components/ui/Glossary";
 import { todayRecap } from "@/lib/plain/recap";
 import { aiSummaryLine } from "@/lib/plain/ai";
@@ -46,7 +45,7 @@ import page from "@/components/ui/page.module.css";
 import s from "./home.module.css";
 
 /** A shared status and one action. A recent read need not be a fresh check. */
-export function StatusCard({ now }: { now: number | null }) {
+export function StatusCard({ now, onRules }: { now: number | null; onRules: () => void }) {
   const { data: o } = useExperiment();
   const { zone } = useZone();
   const status = usePaperStatus();
@@ -77,10 +76,11 @@ export function StatusCard({ now }: { now: number | null }) {
       <div className={s.actions}>
         {key === "failure" ? <button type="button" className={s.mainAction} onClick={requestRefresh}>Try again</button> :
           key === "offline" ? <span>Reconnect to refresh</span> :
-          (open || pending) && !trouble && !risk ? <Link className={s.mainAction} href="/trades?view=open">{open ?? 0} Open trades{pending ? ` · ${pending} waiting` : ""} →</Link> :
           key === "loading" ? null :
-          <Link className={s.mainAction} href={trouble || risk || !latest ? "/brain" : `/trades/${latest.id}`}>
-            {trouble ? "Review the check" : risk ? "Review limits" : latest ? "View last decision" : "See how it works"} →
+          risk ? <button type="button" className={s.mainAction} onClick={onRules} aria-haspopup="dialog">Review limits →</button> :
+          (open || pending) && !trouble ? <Link className={s.mainAction} href="/trades?view=open">{open ?? 0} Open trades{pending ? ` · ${pending} waiting` : ""} →</Link> :
+          <Link className={s.mainAction} href={trouble || !latest ? "/brain" : `/trades/${latest.id}`}>
+            {trouble ? "Review the check" : latest ? "View last decision" : "See how it works"} →
           </Link>}
         {o && <small>{o.today && now && o.account?.day_key === tradingDayKey(now) ? `${o.today.closed} closed today` : `${o.open_positions.length} open or waiting`}</small>}
       </div>
@@ -88,11 +88,10 @@ export function StatusCard({ now }: { now: number | null }) {
   );
 }
 
-export function BalanceCard({ now }: { now: number | null }) {
+export function BalanceCard({ now, rules, setRules }: { now: number | null; rules: boolean; setRules: (open: boolean) => void }) {
   const exp = useExperiment();
   const { mask, privacy } = usePrivacy();
   const { zone } = useZone();
-  const [rules, setRules] = useState(false);
   const o = exp.data, a = o?.account ?? null, t = o?.campaign_totals;
   const info = useRisk(o, exp.online && !exp.failed && !exp.fromSnapshot && !privacy);
   const x = info?.extremes;
@@ -105,7 +104,7 @@ export function BalanceCard({ now }: { now: number | null }) {
     <section className={`${page.card} ${s.balance}`} aria-label="Virtual account" id="learner">
       <div className={s.balanceHead}>
         <span><Term k="virtualEquity">Virtual balance</Term>{o && ` · Run ${o.experiment.campaign}`}</span>
-        <button type="button" className={page.linkButton} onClick={() => setRules(true)}>Rules</button>
+        <button type="button" className={page.linkButton} onClick={() => setRules(true)} aria-haspopup="dialog">Rules</button>
       </div>
       {!o || !a ? (
         <p className={page.loading}>{exp.loading ? "Reading the practice account…" : "Account figures are unavailable."}</p>
@@ -143,6 +142,7 @@ export function BalanceCard({ now }: { now: number | null }) {
       )}
       <BottomSheet open={rules} onClose={() => setRules(false)} title="Virtual account rules">
         <div className={s.sheet}>
+          <div className={s.balanceHead}><h2 className={page.cardTitle}>Virtual account rules</h2><SheetClose onClose={() => setRules(false)} /></div>
           <p>{EXP_WHY}</p>
           {privacy ? <p>Money limits are hidden.</p> : known ? <ul>{expLimits(limits).map(l => <li key={l}>{l}</li>)}</ul> : <p>Waiting for this run’s recorded limits.</p>}
           <p className={page.note}>{EXP_BADGE_LONG}.</p>

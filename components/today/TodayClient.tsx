@@ -32,6 +32,7 @@ export default function TodayClient() {
   const exp = useExperiment();
   const { zone } = useZone();
   const { events } = useData();
+  const [rules, setRules] = useState(false);
   const [showTour, setShowTour] = useState(false);
 
   useEffect(() => {
@@ -68,8 +69,8 @@ export default function TodayClient() {
 
       <div className={s.grid}>
         <div className={s.col}>
-          <StatusCard now={nowSec} />
-          <BalanceCard now={nowSec} />
+          <StatusCard now={nowSec} onRules={() => setRules(true)} />
+          <BalanceCard now={nowSec} rules={rules} setRules={setRules} />
           <StoryCard now={nowSec} />
         </div>
         <div className={s.col}>
