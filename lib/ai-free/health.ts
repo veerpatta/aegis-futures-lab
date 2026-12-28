@@ -73,12 +73,23 @@ export function isUsable(model: string, row: HealthRow | undefined, now: number)
   return now >= (restUntil(row) ?? Infinity);
 }
 
+function providerDeadline(row: HealthRow | undefined) {
+  return row && row.fails > 0 && row.code?.startsWith("rate-limited") ? restUntil(row) ?? Infinity : -Infinity;
+}
+
+// An in-flight answer or a shorter limit cannot lift a credential-wide hold.
+// Apply this both before saving and when asynchronous saves return out of order.
+function preserveHold(current: HealthRow | undefined, incoming: HealthRow, at: number) {
+  return current && providerDeadline(current) > Math.max(at, providerDeadline(incoming)) ? current : incoming;
+}
+
 /** The row after one more signal (what the database upsert computes too). */
 export function nextRow(row: HealthRow | undefined, signal: "ok" | "fail", code: string, at: number): HealthRow {
   const r = row ?? { okAt: null, failAt: null, fails: 0, code: null };
-  return signal === "ok"
+  const result = signal === "ok"
     ? { ...r, okAt: Math.max(r.okAt ?? at, at), fails: 0 }
     : { ...r, failAt: Math.max(r.failAt ?? at, at), fails: Math.min(r.fails + 1, 1000), code };
+  return preserveHold(row, result, at);
 }
 
 export interface HealthStore {
@@ -106,7 +117,7 @@ export class HealthBook implements ModelHealth {
   }
 
   private throttled(now: number) {
-    return [...this.rows.values()].some(r => r.fails > 0 && r.code?.startsWith("rate-limited") && (restUntil(r) ?? Infinity) > now);
+    return [...this.rows.values()].some(r => providerDeadline(r) > now);
   }
 
   recoveryDue(model: string, now: number): boolean {
@@ -128,7 +139,7 @@ export class HealthBook implements ModelHealth {
     if (!this.store) return;
     try {
       const saved = await this.store.save(attempt.model, signal, code, now);
-      if (saved) this.rows.set(attempt.model, saved);
+      if (saved) this.rows.set(attempt.model, preserveHold(this.rows.get(attempt.model), saved, now));
       else this.store = null;
     } catch {
       // Preserve this answer but do not risk a second attempt on stale health.
@@ -157,6 +168,18 @@ function rowOf(r: Record<string, unknown>): HealthRow | null {
 
 const COLUMNS = `extract(epoch FROM ok_at) * 1000 AS ok_ms, extract(epoch FROM fail_at) * 1000 AS fail_ms, fails, fail_code`;
 
+// Both references below are fixed SQL identifiers. Check the locked row,
+// never a prior read. A superseded update returns no row and ends this pass.
+const holdDeadline = (ref: "h" | "excluded") => `
+  CASE WHEN ${ref}.fails > 0 THEN
+    CASE ${ref}.fail_code
+      WHEN 'rate-limited' THEN ${ref}.fail_at + interval '6 hours'
+      WHEN 'rate-limited-day' THEN ${ref}.fail_at + interval '24 hours'
+      WHEN 'rate-limited-week' THEN ${ref}.fail_at + interval '168 hours'
+      WHEN 'rate-limited-hold' THEN 'infinity'::timestamptz
+    END
+  END`;
+
 export class PgHealthStore implements HealthStore {
   constructor(private readonly db: Db) {}
 
@@ -182,6 +205,8 @@ export class PgHealthStore implements HealthStore {
          fails = CASE WHEN $2::boolean THEN 0 ELSE least(h.fails + 1, 1000) END,
          fail_code = CASE WHEN $2::boolean THEN h.fail_code ELSE $4::text END,
          updated_at = now()
+       WHERE coalesce(${holdDeadline("h")}, '-infinity'::timestamptz)
+         <= greatest($3::timestamptz, ${holdDeadline("excluded")})
        RETURNING ${COLUMNS}`,
       [model, signal === "ok", new Date(at).toISOString(), code]);
     return rows[0] ? rowOf(rows[0]) : null;
