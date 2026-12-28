@@ -12,7 +12,7 @@ import type { ExpTradeRow } from "@/lib/experiment/view";
 export type TradeFilter = "all" | "taken" | "skipped" | "open" | "closed" | "earlier";
 
 export const TRADE_COLUMNS =
-  "id,decision_key,symbol,side,decided_at,provenance,action,reason,qty,model_version_id,position_status,cancel_reason,exit_reason,exit_ts,net,stale,mode,campaign,execution_clock,observed_at,recorded_at,idea,fill_price,fill_ts,mark,mark_ts,exit_price";
+  "id,decision_key,symbol,side,decided_at,provenance,action,reason,qty,model_version_id,position_status,cancel_reason,exit_reason,exit_ts,net,stale,mode,campaign,execution_clock,observed_at,recorded_at,strategy:idea->>strategy,fill_price,fill_ts,mark,mark_ts,exit_price";
 
 export function useTrades(filter: TradeFilter, pageSize: number) {
   const exp = useExperiment();
@@ -38,7 +38,7 @@ export function useTrades(filter: TradeFilter, pageSize: number) {
         const res = await q.order("decided_at", { ascending: false }).order("id", { ascending: false }).range(offset, offset + pageSize - 1);
         if (res.error) throw new Error(res.error.message);
         if (current !== request.current) return;
-        const next = (res.data ?? []) as unknown as ExpTradeRow[];
+        const next = (res.data ?? []).map(r => ({ ...r, idea: r.strategy ? { strategy: r.strategy } : "idea" in r ? r.idea : null })) as unknown as ExpTradeRow[];
         setRows((prev) => (offset === 0 ? next : [...prev, ...next]));
         setMore(next.length === pageSize);
         setFailed(false);
@@ -52,10 +52,18 @@ export function useTrades(filter: TradeFilter, pageSize: number) {
   );
 
   useEffect(() => {
-    void load(0);
+    setRows([]);
+    setMore(false);
+    setFailed(false);
+    setLoading(!!experimentId);
+  }, [experimentId, filter]);
+
+  useEffect(() => {
+    if (exp.online && !exp.fromSnapshot && !exp.failed) void load(0);
+    else setLoading(false);
     return () => { request.current++; };
-  }, [load, exp.loadedAt]);
+  }, [load, exp.loadedAt, exp.online, exp.fromSnapshot, exp.failed]);
 
   const reset = useCallback(() => { request.current++; setRows([]); setLoading(true); }, []);
-  return { rows, loading: loading && (!!experimentId || exp.loading), failed: failed || (exp.failed && !exp.data), more, load, reset, experimentId, ready: !!experimentId };
+  return { rows, loading: loading && (!!experimentId || exp.loading), failed: failed || exp.failed || !exp.online || exp.fromSnapshot, more, load, reset, experimentId, ready: !!experimentId };
 }

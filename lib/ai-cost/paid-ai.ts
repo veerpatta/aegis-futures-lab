@@ -1,3 +1,5 @@
+import { hostedApp } from "./hosting";
+
 /* Zero-cost mode for paid AI.
 
    The owner's standing instruction (2026-11-06): no costs from GitHub or
@@ -21,7 +23,7 @@ export const PAID_AI_OFF_MESSAGE =
 type Env = Record<string, string | undefined>;
 
 export function paidAiAllowed(env: Env = process.env): boolean {
-  return env[PAID_AI_SWITCH] === "true";
+  return !hostedApp(env) && env.AEGIS_PRIVATE_EVALUATION !== "true" && env[PAID_AI_SWITCH] === "true";
 }
 
 /** The OpenAI key, only when paid AI is explicitly allowed. */

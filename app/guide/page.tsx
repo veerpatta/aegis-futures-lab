@@ -27,10 +27,6 @@ const usd = (v: number) => `$${v.toLocaleString("en-US")}`;
 /* Campaign 3 rules (docs/research/2026-11-06-learner-v3-preregistration.md). */
 const SINGLE_MAX = EXP_RISK_V3.singleContractMax ?? EXP_RISK_V3.riskPerTrade;
 const FRESH_HOURS = (PREREG_V3.freshness?.delayedProspectiveLagSec ?? 0) / 3600;
-/* Keep the bot on time (docs/ENGINE-CLOCK.md). Owner-only pages on GitHub. */
-const KEY_FORM = "https://github.com/settings/personal-access-tokens/new?name=Aegis+engine+clock&description=Lets+the+Neon+clock+start+the+Aegis+engine+every+15+minutes&target_name=veerpatta&expires_in=366&actions=write";
-const SECRET_FORM = "https://github.com/veerpatta/aegis-futures-lab/settings/secrets/actions/new";
-const ENGINE_RUNS = "https://github.com/veerpatta/aegis-futures-lab/actions/workflows/signal-engine.yml";
 
 export default function GuidePage() {
   return (
@@ -48,13 +44,10 @@ export default function GuidePage() {
           Aegis uses one <b>virtual {usd(EXP_RISK.capital)} account</b>. Its <b>experimental learner</b> simulates trades on delayed prices and keeps an honest record of fills, costs and skips. <b>No method has beaten chance yet.</b> Virtual trading is practice, not proof that anything makes money. Trade ideas are not advice.
         </p>
         <div className={styles.warn}>
-          <b>Nothing here touches real money.</b> There is no broker connection. Prices are delayed 10–15 minutes and
-          trade ideas arrive 5–15 minutes after the setup. Use the app to practice, learn and keep score — never as a
-          live trade instruction.
+          <b>Nothing here touches real money.</b> There is no broker connection. Prices usually arrive 10–15 minutes late and can be much older. Use these figures for practice only.
         </div>
         <p>
-          A free AI from NVIDIA&apos;s trial service gives a <b>second opinion</b> on each idea the bot decides. It never
-          changes a trade, and its calls are scored honestly against simple alternatives (see <a href="#ai">The AI second opinion</a>).
+          The original rule takes every idea that fits the limits. A higher practice balance cannot tell you whether a better rule has been learned. Check the rule actually in charge on Learn.
         </p>
       </section>
 
@@ -68,15 +61,11 @@ export default function GuidePage() {
           </dd>
           <dt>Trades</dt>
           <dd>
-            Every decision of the current campaign, taken or skipped, as one list under a summary. Tap one for its story:
-            the result, what happened in plain words, the price bar, the timeline and costs, then (folded) the rule and
-            the values saved when it decided.
+            Every decision in this run, taken or skipped. Open one for what it saw, what it did, what happened and whether the alternative might have helped. The costs and the rule saved at the time are underneath.
           </dd>
           <dt>Learn</dt>
           <dd>
-            Learning progress, who is in charge and the AI helper: the AI second opinion&apos;s scoreboard and the rules the AI is testing. Folded below: change
-            history, how learning works, the bot&apos;s recent jobs, Ask the AI, owner controls, historical practice and
-            method research.
+            See the checks, the original rule, each candidate and the optional AI study. Read the weekly verdict. Compare the two markets. Open the sections below for the job log, earlier versions, owner controls, Paper lab and method research.
           </dd>
           <dt>Chart</dt>
           <dd>
@@ -98,15 +87,15 @@ export default function GuidePage() {
       <section className={styles.card}>
         <h2>Read the widgets</h2>
         <ul>
-          <li><b>Status card.</b> The top card on Today says what the bot is doing, with open trades, trades closed today and the next expected check. Tap a count to open Trades.</li>
-          <li><b>Timer.</b> The pill beside the headline says whether the bot is on time. &ldquo;On time&rdquo; means checks every 15 minutes. &ldquo;Running late&rdquo; means GitHub&apos;s free timer started the bot hours late; &ldquo;How to fix it&rdquo; opens the one-time, free setup below. Late is amber, never red. A red &ldquo;Timer key refused&rdquo; means the key needs renewing.</li>
-          <li><b>Virtual balance.</b> The large number is what the account is worth now, after costs, with today&apos;s closed result and the change since this campaign began. The line joins the starting balance, saved daily closes and the latest estimate; it is not a tick-by-tick chart, and open results can still change. Rules opens the account&apos;s limits.</li>
-          <li><b>Today in plain words.</b> A few sentences built only from the account&apos;s own record. When the owner is signed in, an AI-written note can take their place; it is labelled &ldquo;Written by AI&rdquo; and is shown only if every number in it matches the record.</li>
-          <li><b>Why it has been quiet.</b> When nothing is open or closed today, Today lists the saved reasons from the past week: skipped ideas and why, methods paused by their loss guard, or no ideas at all.</li>
-          <li><b>Trade rows.</b> Each row on Today and Trades shows the market, Buy or Sell, the method and the time, then the result after costs. An open trade&apos;s result is an estimate marked &ldquo;~&rdquo;; a skipped idea says &ldquo;Not taken&rdquo;. Waiting and cancelled orders never show a made-up result. When the owner is signed in, a small &ldquo;AI: take&rdquo; or &ldquo;AI: skip&rdquo; shows the AI&apos;s second opinion. Tap a row for its story.</li>
-          <li><b>Find a trade.</b> Use the filter row at the top of Trades: All, Taken, Skipped, Open, Closed or Past campaigns.</li>
-          <li><b>Is it learning?</b> Today&apos;s learning card shows the version in charge, what the learner is doing, the next learning check and one line on the AI second opinion. Tap it for Learn.</li>
-          <li><b>Market tiles.</b> Each price shows its change since yesterday&apos;s settle, marked &ldquo;today&rdquo;. Tap a tile to open its chart.</li>
+          <li><b>Status card.</b> Look for the last matched check. It links both price feeds to the learner. A start request alone cannot show that it finished. Use the main button to see open trades, open the last decision, check limits when locked or retry a failed read.</li>
+          <li><b>Virtual balance.</b> The large amount includes the latest estimate on open trades. The result below counts finished trades after simulated costs. Today follows the New York trading day. All runs include earlier losses.</li>
+          <li><b>Risk.</b> The largest fall is measured from a previous high in this run. Open risk shows the amount at stake down to the stops. A gap can lose more. Rules shows the limits saved for this run.</li>
+          <li><b>Large winners.</b> Open the amounts explanation to see the result without the five best trades and without the five worst. Both are checks on how dependent the total is on a few trades. Nothing is removed.</li>
+          <li><b>Privacy.</b> The eye button hides money amounts and the balance chart. Prices, trading times and counts stay visible.</li>
+          <li><b>Trade rows.</b> A waiting or cancelled order has no booked gain. A skipped trade can have a hypothetical result for a different size. That result never changes the balance. A loss can follow the rules perfectly.</li>
+          <li><b>Find a trade.</b> Use All, Taken, Skipped, Open, Closed or Past campaigns. At decision hides the result and uses the recorded price cutoff. Earlier arrival times and later revisions may be unverified.</li>
+          <li><b>Is it learning?</b> Check the rule in charge. A completed training job alone does not mean a better version took over.</li>
+          <li><b>Market tiles.</b> Each price shows its change since yesterday&apos;s settle, marked &ldquo;today&rdquo;. Tap a market name for its meaning or the price for its chart.</li>
           <li><b>Market clock and price range.</b> Chart shows time left in the entry window. Its ring follows that window, including early closes. The price range marks the last close between the low and high of the loaded candles. The dates below say which period it covers. It is not a forecast.</li>
           <li><b>Find a tool.</b> In More, search for a tool by name or what it does. Clear the search to see all tools and the settings. These display settings stay on your device.</li>
           <li><b>Learning progress.</b> On Learn, the ring counts usable examples toward the 50 needed to start training. It is not a score of skill or profitability. A fair review and fresh confirmation need more evidence.</li>
@@ -229,31 +218,23 @@ export default function GuidePage() {
       <section className={styles.card} id="learner">
         <h2>The experimental learner</h2>
         <h3>Meet the bot on Learn</h3>
-        <p>Learn opens with <b>My learning notebook</b>: usable examples at the last recorded check, with its date, plus versions trained, changes adopted and fresh results. Taken and skipped ideas can both supply examples. A bigger count is more evidence, not proof of better trading. The next milestone explains what is missing. Open <b>The path to a better bot</b> for all the steps.</p>
-        <p><b>Working on its own</b> shows expected check, notebook and review times in your selected clock. The jobs continue when you close the app. <b>Who is in charge</b> names the version deciding now and since when. The <b>AI helper</b> cards follow: the AI second opinion and the ideas the AI is testing (below).</p>
-        <p>Open <b>Under the hood · the bot&apos;s recent jobs</b> for the animated bot and the job log. The bot shows the latest recorded activity: watching for ideas, following virtual trades, organising examples, testing versions, waiting or needing attention. Watching means it is between scheduled checks, not training continuously. Offline or when a job has not reported back, the animation stops and the reason stays visible. You can pause the animation. It also rests off screen and follows your phone&apos;s reduced-motion setting. <b>Recent activity</b> shows recorded job times and outcomes. Open <b>Example quality at the last check</b> for usable examples, waiting outcomes and exclusions. Its date matters; it is a report from that check.</p>
-        <p>The learner uses stored outcomes and small models on the existing service. It makes no paid AI calls or new data purchases. Identical training inputs share one calculation within a review. Unchanged datasets are reused. The normal review, risk and fresh-evidence requirements still apply. Usage limits can defer optional work; the app&apos;s usage guard is not a provider billing meter.</p>
-        <h3 id="ai">The AI second opinion</h3>
-        <p>A free AI model on NVIDIA&apos;s trial service reads the facts the bot had when it decided each idea: the market, Buy or Sell, the method, its stop and target, and how prices moved in the hours before. It says whether it would take the idea, how sure it is and why. It is asked within two hours of the decision and only sees prices up to the decision time. <b>It never changes a trade.</b></p>
-        <p>Its calls are scored against taking every idea, against random picks of the same size and against not trading, after costs, using each idea&apos;s one-contract result. The rules were written down before its first call. The first fair check comes after 60 finished calls over 15 trading days; the final one after 150. Until then the scoreboard says &ldquo;Too early to tell&rdquo; in amber. Only a passed check makes the AI eligible to filter trades, and only if the owner starts a new campaign for it.</p>
-        <p>You asked for Kimi, and then for DeepSeek. NVIDIA lists Kimi K3.1 Pro but has not switched on its API for free keys yet, and Kimi K2.6 is not served to free accounts. DeepSeek V4.1 Flash is listed too, but on 6 November its servers did not answer. Until one of them answers, the second opinion comes from NVIDIA&apos;s own Nemotron 3 Ultra. The helper checks both every six hours. Each starts its own study the moment it answers, so evidence from different models is never mixed. Its opinion is then the one shown on trades, Kimi first, while the Nemotron study carries on. Once DeepSeek has answered, the AI&apos;s notes and Ask the AI use it too. A model that keeps failing is left alone for a while, so a slow one never holds up the rest.</p>
-        <p>NVIDIA&apos;s free key is for testing and evaluation. Its terms do not allow sharing AI-written text with the public, so the AI&apos;s words (its reasons, notes and answers) are shown only to the signed-in owner. Everyone else sees the scoreboard numbers, which the app works out itself. NVIDIA may use what is sent to improve its models; only market facts and the bot&apos;s own records are sent. It costs nothing: the free service has no billing.</p>
-        <h3 id="ai-ideas">AI research ideas</h3>
-        <p>Each week the AI studies the bot&apos;s finished trades and suggests up to three simple rules for ideas to skip, such as &ldquo;skip sells when price is far above the day&apos;s average&rdquo;. The app writes each rule down with the time it was proposed, then tests it <b>only on trades that come after it</b>: the trades the rule would keep, against taking every idea and against random skips of the same size, after costs. The first fair check comes after 60 such trades over 15 trading days; the final one after 150. Until then a rule shows &ldquo;Too early to tell&rdquo; in amber. Because several rules are tested at once, each must clear a stricter bar than a single test would.</p>
-        <p>A rule that passes is only eligible: the owner can add it to a new campaign, and nothing changes the running account. This is how the AI can help the bot improve without guessing: it suggests, and fresh trades decide.</p>
-        <p>The rules and the AI&apos;s weekly note (&ldquo;This week the AI noticed…&rdquo;) are AI-written, so they are shown only to the signed-in owner. Everyone else sees each rule&apos;s numbers. To sign in, open Ask the AI on Learn.</p>
-        <h3>Ask the AI</h3>
-        <p>On Learn, open <b>Ask the AI about your bot</b> and sign in with an email code or your account password to ask about recorded evidence or suggest a research question. Your question and the bot&apos;s records go to the free AI model on NVIDIA&apos;s servers. Do not paste passwords, API keys or private journal details. The AI can be wrong; a cited record does not prove its answer. It cannot change the learner, its trades or the bot&apos;s rules. Deeper answers take longer. The free service is sometimes busy; if it is, try again a few minutes later. Each account has a daily limit on questions.</p>
-        <p><b>Paid AI stays off</b> unless the owner turns it on with the server setting AEGIS_ALLOW_PAID_AI. While it is off nothing can be charged. If the owner ever turns it on, signed-in users share an Aegis allowance of up to $25 per month and paid requests may incur OpenAI charges. The bot, its trades and its learning never need AI.</p>
-        <p>Under Owner controls on Learn, the owner can request pause, resume, stop or start and enter a reason. The next learner check records whether the request was applied or failed; refresh to see the result. Pause prevents new virtual entries while existing trades are managed. Stop waits for open and pending trades to settle. Starting another campaign preserves earlier results. The owner can also change their password there.</p>
-        <p>The owner can run one AI connection check there. It uses a fixed test message and costs at most $0.01 on the configured OpenAI account. It does not start automatic AI processing. If the result is uncertain, do not retry; a reservation may still be counted in the allowance.</p>
-        <p>An earlier paid-AI shadow study stays dormant while paid AI is off; the AI second opinion above replaces it. Neither changes the learner&apos;s balance, and practice results are not proof of profitable trading or live-market performance.</p>
+        <p>Learn opens with the last recorded checks. Compare the original rule with the candidates and the optional AI opinion. Only the rule in charge can decide what goes into this virtual account.</p>
+        <p>The weekly verdict covers seven days in this run. It counts trades by their simulated exit time and shows what changed in the saved versions. A replay can fill in an earlier day. A week without finished trades has no result to compare.</p>
+        <p>Compare the Micro E-mini S&amp;P 500 and the Micro E-mini Nasdaq-100 side by side. The worst fall here uses only finished trades in that market. The account also measures open trades. Neither a small sample nor one big winner proves an advantage.</p>
+        <p>Under each candidate, compare the last review with the ideas since it was registered. Only timely ideas scored by that version with a usable result can count toward fresh evidence. Replays stay separate. Unseen tests use later sessions held out from training.</p>
+        <p>My learning notebook counts usable examples at the last recorded check. A repeat check can reuse the same examples. Possible check times show when a job could be requested. A time alone cannot guarantee delivery. Open the job log for recorded finishes.</p>
+        <p>The payoff test asks if each idea’s target, stop and costs help make a better choice at the same estimated chance of winning. It has run only on made-up examples. It has no market result and cannot change a trade.</p>
+        <h3 id="ai">Optional AI studies</h3>
+        <p>The app works with AI off. Its summaries and trade stories come from saved facts. NVIDIA trial inference and AI-written notes are off in the deployed app, including for the owner. No paid model takes their place.</p>
+        <p>Earlier studies compare answers with taking every eligible idea, matched random choices and doing nothing. A missing or late answer stays missing. A successful connection test is separate from a scored answer. A study cannot place orders or change the account.</p>
+        <p>In Learn, open Owner sign-in and stored AI checks. Choose Read stored checks to see when each study last tried, when it last answered in time and why it may be resting. The comparison uses one practice contract on the same finished ideas. Missing replies stay out. A saved setup cannot prove the service is working. Unknown response time stays unknown.</p>
+        <h3>How the practice account works</h3>
         <p>
           The learner is the bot&apos;s own <b>virtual {usd(EXP_RISK.capital)}</b> account. After each complete market update, it processes ideas and price bars in market-time order. The simulation stays 30 minutes behind received prices so source checks can finish before it passes an idea. This planned wait is separate from feed delay. It decides after the idea&apos;s bar closes and fills on the next available bar. It only uses prices available at that simulated moment. Skipped ideas are followed too, so it cannot learn only from its own winners.
         </p>
         <ol className={styles.steps}>
           <li>
-            <b>Limits.</b> At most {usd(EXP_RISK.riskPerTrade)} at risk on one trade and {usd(EXP_RISK.totalOpenRisk)}{" "}
+            <b>Limits.</b> The usual limit is {usd(EXP_RISK.riskPerTrade)} on one trade. Campaign 3 allows a single contract up to {usd(SINGLE_MAX)}. The total limit is {usd(EXP_RISK.totalOpenRisk)}{" "}
             across open trades. A {usd(EXP_RISK.dailyLoss)} daily loss stops it until the next session. A{" "}
             {usd(EXP_RISK.maxDrawdown)} drop from its best stops the campaign for good. It never raises risk after a loss,
             and a new campaign keeps the earlier losses on record.
@@ -272,9 +253,7 @@ export default function GuidePage() {
             <b>Weekly.</b> It may test up to {PREREG.search.maxPerWeek} new model versions from a fixed list, side by side
             with the current one on the same fresh ideas. A new version takes over only after {PREREG.gates.minOos} results
             it never trained on, {PREREG.gates.freshSessions} fresh trading days, {PREREG.gates.freshDecisions} fresh ideas
-            and two passing reviews at least {PREREG.gates.reviewGapDays} days apart. It must clearly beat the current
-            model, not trading at all and random picks, after costs. The old version is kept and comes back automatically
-            if the new one does worse.
+            and two passing reviews at least {PREREG.gates.reviewGapDays} days apart. Each review needs at least 10 new results. A candidate must beat the current rule, doing nothing and matched random choices after costs. Its estimates of win chances, risk of a large fall and result at double costs must also pass. The previous version is kept for rollback.
           </li>
           <li>
             <b>How long a test lasts.</b> At most {PREREG.lifecycle.maxShadowing} candidates are tested at a time, each for
@@ -298,22 +277,13 @@ export default function GuidePage() {
           <li><b>One micro contract.</b> When a single contract alone risks more than {usd(EXP_RISK.riskPerTrade)} but no more than {usd(SINGLE_MAX)}, it may take that one contract, still inside the {usd(EXP_RISK.totalOpenRisk)} open and {usd(EXP_RISK.dailyLoss)} daily limits. Most Nasdaq micro ideas have wide stops, so before this nearly all of them were skipped.</li>
           <li><b>Fresh evidence.</b> A decision processed within {FRESH_HOURS} hours of its market time counts as fresh, so a candidate can finally qualify. A later backlog stays replay. Before, every delayed decision was replay, so no candidate could ever take over.</li>
         </ol>
-        <p className={styles.note}>The ideas still come from methods that have not beaten chance. More trades most likely mean more virtual losses. The point is evidence, not profit.</p>
-        <p>
-          Its state shows in plain words, each with a reason. Today&apos;s status card says what it is doing (watching the
-          market, managing trades, waiting, paused, stopped, last check failed or status unknown) and warns when data is
-          late, stale or offline. The learning card says where learning stands: collecting results, candidate ready, change
-          adopted, candidate rejected or no proven gain yet. A missing check reads &ldquo;status unknown&rdquo;, never
-          &ldquo;running&rdquo;. &ldquo;No proven gain yet&rdquo; is an honest result, not a fault.
-        </p>
-        <p className={styles.note}>
-          The repaired account replays ideas from 7 October 2026. Those trades and later delayed-market fills are labelled &ldquo;Simulated on delayed prices&rdquo;. The time of the simulated decision and the actual time the idea was received are shown separately. Earlier campaigns&apos; decisions remain under Trades → Past campaigns. Under campaign 1 and 2 rules, replay results can help train and test candidates, but never count as fresh evidence for a model taking over. Synthetic test prices never count as market evidence. Only the owner can pause it through the project&apos;s GitHub controls. Offline, the app is read-only.
-        </p>
+        <p>Today explains the latest check. Open Learn for recent jobs and each rule’s missing evidence. A review with too few results leaves the current rule in charge.</p>
+        <p>The simulated decision time and actual receipt time are separate. Earlier runs stay under Trades → Past campaigns. Replays can help train and test candidates, but never supply fresh evidence for a change. Synthetic data never counts as market evidence. Offline, the app is read-only.</p>
       </section>
 
       <section className={styles.card} id="activity">
         <h2>Behind the trades</h2>
-        <p>At the bottom of Trades, open <b>Under the hood · how today&apos;s ideas reached the bot</b> for the day&apos;s source checks, eligible ideas, accepted ideas, filled trades, cancelled orders and learner skips. Accepted does not mean filled. Filled and cancelled counts follow decisions from the selected day, even if an order finishes later. Open an unfilled order for its reason. Choose a date in ET or IST. These are calendar-day counts; source setup checks below them follow the New York trading session.</p>
+        <p>At the bottom of Trades, open <b>Under the hood · how today&apos;s ideas reached the bot</b> for the day&apos;s source checks, source fills, accepted ideas, filled trades, cancelled orders and learner skips. Source fills count distinct current ideas, including paused methods. The learner decides separately. Accepted does not mean filled. Filled and cancelled counts follow decisions from the selected day, even if an order finishes later. Open an unfilled order for its reason. Choose a date in ET or IST. These are calendar-day counts; source setup checks below them follow the New York trading session.</p>
         <p>Practice finished counts closed practice outcomes for those decisions. Ready for check counts results with the saved details needed for learning; the next learning check still applies its time cutoff and counts each idea once. Open Recorded decisions to follow each decision to its fill and learning status.</p>
         <p>Account timing separates prices received from prices already simulated. A healthy feed can be ahead of the simulation while source checks finish. Truly late corrections are still skipped. Earlier fills, skips and balances are never rewritten to make activity look better.</p>
         <p>Open a source method to see why its loss guard paused it and how its separate practice results are recovering. The guard pauses below a 0.80 profit-to-loss ratio over 20 usable closed results. It resumes after 15 in-pause results reach 1.10, or have wins with no losses, with at least three trading days between changes. A full progress bar alone does not pass the guard. Practice continues during a pause and never changes the learner&apos;s balance.</p>
@@ -412,40 +382,28 @@ export default function GuidePage() {
       <section className={styles.card}>
         <h2>Is the bot working?</h2>
         <dl className={styles.dl}>
-          <dt>Running</dt>
-          <dd>Price checks are arriving every 15 minutes.</dd>
-          <dt>Resting</dt>
-          <dd>The market is closed (weekends, holidays). That is the schedule, not a fault.</dd>
-          <dt>Prices delayed / Running late</dt>
-          <dd>The feed or a check is behind. Ideas catch up on the next pass.</dd>
-          <dt>Needs attention</dt>
-          <dd>Part of a check had a problem, such as the virtual account update. Trade ideas are still checked.</dd>
-          <dt>Last check failed</dt>
-          <dd>The newest check errored. The next one runs within 15 minutes; a watchdog alerts if it keeps failing.</dd>
-          <dt>Timer · On time</dt>
-          <dd>The 15-minute timer started the latest check.</dd>
-          <dt>Timer · Running late</dt>
-          <dd>GitHub&apos;s free timer started the bot hours late. The bot catches up on prices it missed, but its decisions then come late. Fix it once, below.</dd>
-          <dt>Timer · Waiting for GitHub</dt>
-          <dd>The timer asked GitHub to start a check and GitHub has not run it yet. Usually minutes.</dd>
-          <dt>Timer · Key refused</dt>
-          <dd>GitHub refused the timer&apos;s key; it may have expired. Make a new one, below.</dd>
+          <dt>Status unknown</dt>
+          <dd>The app is checking. A missing reading or an empty bell cannot confirm success.</dd>
+          <dt>Last matched check</dt>
+          <dd>The engine published both markets and the learner processed that batch. The recorded price time can be earlier because prices arrive late and must settle.</dd>
+          <dt>Last verified check</dt>
+          <dd>The independent monitor confirmed the same approved check. This does not guarantee another check.</dd>
+          <dt>Schedule unverified</dt>
+          <dd>The public app cannot confirm an approved test window or the independent monitor. It cannot promise the next check.</dd>
+          <dt>Test window ended</dt>
+          <dd>The last permission has expired. A running switch by itself cannot authorize another check.</dd>
+          <dt>Market closed</dt>
+          <dd>Weekend, holiday and exchange breaks can explain a gap. A short session can end early.</dd>
+          <dt>No new learner decision</dt>
+          <dd>Both markets were checked in an approved slot. The learner advanced and recorded no new decision. A failed or missing check cannot say this.</dd>
+          <dt>A check needs attention</dt>
+          <dd>A stage failed or the independent monitor reported a problem. Open Learn for the last recorded stage. A warning can also fail to reach its destination.</dd>
+          <dt>Practice account locked</dt>
+          <dd>The run reached its loss limit. New entries are blocked. A fresh run must never be used to erase a loss.</dd>
+          <dt>Offline for now</dt>
+          <dd>The figures may be a saved copy. Reconnect and check the time again. When the update fails, use Try again.</dd>
         </dl>
-        <p>
-          The bell in the header lists anything worth a look. Its dot is amber for a warning and red only when something
-          failed. News notes alone do not light it.
-        </p>
-      </section>
-
-      <section className={styles.card} id="timer">
-        <h2>Keep the bot on time</h2>
-        <p>The bot needs a reliable timer. Since 2 November 2026 GitHub&apos;s free timer has started it only every 4 to 8 hours instead of every 15 minutes, so prices on the screens were hours old. A free timer on Neon, the app&apos;s database service, now starts it on time once you give it one GitHub key. It costs nothing and touches no real money.</p>
-        <ol className={styles.steps}>
-          <li><b>Make the key.</b> Open <a href={KEY_FORM} target="_blank" rel="noreferrer">GitHub&apos;s pre-filled key form</a>. Under Repository access choose Only select repositories and pick aegis-futures-lab. Check that Permissions → Actions says Read and write. Click Generate token and copy it.</li>
-          <li><b>Store it.</b> Open <a href={SECRET_FORM} target="_blank" rel="noreferrer">the project&apos;s new-secret page</a> (Settings → Secrets and variables → Actions). Name it ENGINE_DISPATCH_TOKEN, paste the key and save.</li>
-          <li><b>Start the bot once.</b> Open <a href={ENGINE_RUNS} target="_blank" rel="noreferrer">Actions → signal-engine</a> and press Run workflow. Within 15 minutes Today&apos;s timer line reads &ldquo;On time&rdquo;.</li>
-        </ol>
-        <p className={styles.note}>The key can only start or stop this project&apos;s jobs. Never paste it anywhere else. It lasts a year; when it expires the timer line turns red and you repeat the steps. To stop the timer, set the secret to &ldquo;off&rdquo; and run step 3.</p>
+        <p id="timer">Use the bell or Learn to see the latest report. A completed price check says nothing about training, the weekly review, the optional AI or alert delivery. Seven and 28 day coverage are unknown without verified records of both the checks and their approved windows. A short test cannot prove a full week.</p>
       </section>
 
       <section className={styles.card}>
@@ -507,7 +465,7 @@ export default function GuidePage() {
         <h2>If something looks wrong</h2>
         <ul className={styles.steps}>
           <li>A warning with &ldquo;Try again&rdquo; means a read failed; the screen keeps the last good numbers.</li>
-          <li>Prices hours old and the timer says &ldquo;Running late&rdquo;? GitHub&apos;s free timer is late; see Keep the bot on time.</li>
+          <li>If prices look old, check the price time and the last learner update on Learn. The time the phone read the figures only tells you when it opened that copy.</li>
           <li>An idea marked &ldquo;Not resolved yet&rdquo; is left out of every total until the bot records its end.</li>
           <li>A dash (—) means there is no number yet, not zero.</li>
           <li>An open learner trade marked &ldquo;~&rdquo; or &ldquo;stale&rdquo; has no fresh price; its result is an estimate.</li>
@@ -516,7 +474,7 @@ export default function GuidePage() {
       </section>
 
       <p className={styles.foot}>
-        Matches the app as of 2026-12-14 (Paper lab, overnight strength, twin bot and Edge report). A printable version of this guide lives in
+        Matches the app as of 2026-12-28 (Verified checks, source fills, decision cutoffs and stored AI checks). A printable version of this guide lives in
         the project as{" "}
         <a href="https://github.com/veerpatta/aegis-futures-lab/blob/main/docs/user-manual.pdf" target="_blank" rel="noreferrer">
           docs/user-manual.pdf

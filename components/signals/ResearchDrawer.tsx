@@ -4,7 +4,7 @@
 
    Collapsed by default but on the same page as the cards — the methods'
    verdict is stated in plain words above it, and nothing here is moved to
-   another tab (design-language §9: a refutation is never de-emphasised).
+   another tab (design-language `9: a refutation is never de-emphasised).
    Every rate goes through Rate / Kpi n= and keeps its sample count. Ported
    from the pre-redesign Signals page; the 960px blotter is now a DataTable
    that restacks as cards on a phone, and the zone list moved to Chart. */
@@ -19,7 +19,9 @@ import { nyMeta } from "@/lib/time/ny";
 import { ago, fmtStamp, fmtTime } from "@/lib/time/session";
 import { dayKeyLabel, etWindowLabel, ZONE_ABBR } from "@/lib/time/zones";
 import { useZone } from "@/components/providers/ZoneProvider";
-import { money } from "@/lib/format";
+import { money as dollars } from "@/lib/format";
+import { usePrivacy } from "@/components/providers/PrivacyProvider";
+import { usePaperStatus } from "@/components/providers/PaperStatusProvider";
 import { fmtPf, profitFactor, rateReadout } from "@/lib/stats";
 import { Badge, DataTable, Kpi, Panel, Rate, Tabs } from "@/components/ui";
 import styles from "./signals.module.css";
@@ -43,7 +45,7 @@ function statusBadge(s: SignalRow["status"]) {
   }
 }
 
-/* A clean fill renders nothing; only problems are labelled (design-language §5). */
+/* A clean fill renders nothing; only problems are labelled (design-language `5). */
 function fillChip(fc: SignalRow["fill_confidence"]) {
   if (fc === "marginal") return <Badge tone="amber">MARGINAL FILL</Badge>;
   if (fc === "doubtful") return <Badge tone="red">DOUBTFUL FILL</Badge>;
@@ -78,13 +80,13 @@ function Sparkline({ values }: { values: number[] }) {
   const last = values[values.length - 1];
   const stroke = last >= 0 ? "var(--green)" : "var(--red)";
   return (
-    <div className={styles.spark} role="img" aria-label={`Running total ${money(last)}`}>
+    <div className={styles.spark} role="img" aria-label={`Running total ${dollars(last)}`}>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
         <line x1="0" x2={W} y1={y(0)} y2={y(0)} stroke="var(--border-strong)" strokeDasharray="3 5" strokeWidth="1" />
         <path d={path} fill="none" stroke={stroke} strokeWidth="2" vectorEffect="non-scaling-stroke" />
         <circle cx={x(values.length - 1)} cy={y(last)} r="3" fill={stroke} />
       </svg>
-      <span className={`${styles.sparkLast} ${last >= 0 ? styles.good : styles.bad}`}>{money(last)}</span>
+      <span className={`${styles.sparkLast} ${last >= 0 ? styles.good : styles.bad}`}>{dollars(last)}</span>
     </div>
   );
 }
@@ -101,6 +103,9 @@ export default function ResearchDrawer({
   policy: BotPolicyRow[];
 }) {
   const { zone } = useZone();
+  const { mask, privacy } = usePrivacy();
+  const money = (n: number) => mask(dollars(n));
+  const status = usePaperStatus();
   const [tierTab, setTierTab] = useState("all");
   const lastRun = runs[0] ?? null;
 
@@ -213,7 +218,7 @@ export default function ResearchDrawer({
           Leaving out doubtful fills — 7 days: profit factor {fmtPf(perf.weekEx.pf)} · net {money(perf.weekEx.net)} · all
           loaded: profit factor {fmtPf(perf.windowEx.pf)} · net {money(perf.windowEx.net)}
         </p>
-        <Sparkline values={perf.curve} />
+        {!privacy && <Sparkline values={perf.curve} />}
         <div className={styles.tierGrid}>
           {(["A", "B"] as const).map((t) => {
             const s = perf[t];
@@ -275,7 +280,7 @@ export default function ResearchDrawer({
               </span>,
               fmtStamp(p.since, zone),
               <span key="r" className={styles.dim}>
-                {p.reason ?? "—"}
+                {privacy ? "Reason hidden" : p.reason ?? "—"}
               </span>,
               p.n === 0 ? "no closed practice ideas yet" : `profit factor ${fmtPf(p.recoveryPf)} over ${p.n} (resumes at 1.1 over 15)`,
             ])}
@@ -349,7 +354,7 @@ export default function ResearchDrawer({
         />
       </Panel>
 
-      <Panel title="Engine" hint={`runs every 15 min all Globex week · new ideas only ${etWindowLabel("02:00", "15:25")}`}>
+      <Panel title="Engine" hint={`${status.title} · new ideas only ${etWindowLabel("02:00", "15:25")}`}>
         {lastRun ? (
           <div className={styles.kpis}>
             <Kpi label="Last check" value={ago(lastRun.ran_at)} sub={fmtStamp(lastRun.ran_at, zone)} />
@@ -360,7 +365,7 @@ export default function ResearchDrawer({
         ) : (
           <div className={styles.dim}>No engine runs recorded yet.</div>
         )}
-        {lastRun?.message && <p className={styles.engineMessage}>{lastRun.message}</p>}
+        <p className={styles.engineMessage}>{status.detail}</p>
         {runs.length > 1 && (
           <div className={styles.runDots}>
             {[...runs].reverse().map((r) => (

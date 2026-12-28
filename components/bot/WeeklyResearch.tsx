@@ -41,7 +41,7 @@ export default function WeeklyResearch() {
   useLiveRefresh(() => void load(), 5 * 60_000);
   return <section className={page.stack} aria-label="Weekly method screens">
     <div className={page.sectionHead}><h2>Weekly method screens</h2></div>
-    <p className={page.note}>One untested method is checked at a time against matched random entries. Results below also compare its historical net after costs with doing nothing ($0). This is a screen, not proof or permission to trade.</p>
+    <p className={page.note}>One untested method is checked at a time against matched random entries. Results below also compare its historical net after costs with doing nothing. This is a screen, not proof or permission to trade.</p>
     {failed && <p className={page.warning}>Method results could not refresh.{data && loadedAt ? ` Showing the last successful read from ${stampIn(loadedAt / 1000, zone)}.` : ""} <button type="button" onClick={() => void load()}>Try again</button></p>}
     {!data ? <p className={page.empty}>{failed ? "Results unavailable." : "Loading method results…"}</p> : !data.trials.length ? <p className={page.empty}>No weekly screens have been recorded yet.</p> :
       data.trials.map(t => {
@@ -52,7 +52,7 @@ export default function WeeklyResearch() {
           <h3 className={page.cardTitle}>{NAMES[id] ?? id}</h3>
           <p>{verdict}.</p>
           <p className={page.note}>Registered {stampIn(Date.parse(t.registered_at) / 1000, zone)}{t.decided_at ? ` · Result ${stampIn(Date.parse(t.decided_at) / 1000, zone)}` : ""}.</p>
-          {results.length > 0 ? <ul>{results.map(r => <li key={r.symbol}>{r.symbol}: {r.status === "insufficient-sample" ? "Too few trades to compare" : `${mask(money(r.net))} after costs versus $0 without trading`} (n={r.n}). <span className={page.dim}>Source: {r.source ?? "not recorded"}; market dates: {r.from ?? "unknown"} to {r.to ?? "unknown"}.</span></li>)}</ul> : <p className={page.note}>The saved net comparison is not available.</p>}
+          {results.length > 0 ? <ul>{results.map(r => <li key={r.symbol}>{r.symbol}: {r.status === "insufficient-sample" ? "Too few trades to compare" : `${mask(money(r.net))} after costs versus ${mask("$0")} without trading`} (n={r.n}). <span className={page.dim}>Source: {r.source ?? "not recorded"}; market dates: {r.from ?? "unknown"} to {r.to ?? "unknown"}.</span></li>)}</ul> : <p className={page.note}>The saved net comparison is not available.</p>}
         </article>;
       })}
   </section>;

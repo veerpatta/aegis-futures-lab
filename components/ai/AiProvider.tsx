@@ -1,42 +1,20 @@
 "use client";
 
-/* The free AI helper's data for every screen (docs/AI-HELPER.md).
+// Public numbers only. Owner diagnostics are fetched within a signed-in fold on demand.
 
-   Two reads, kept apart on purpose:
-   - the public scoreboard (/api/ai/scoreboard): numbers our own code computes
-     from the bot's records, cached by the CDN for five minutes;
-   - the owner's AI words (/api/ai/owner): the AI's second opinions and plain
-     notes. NVIDIA's free trial terms do not allow showing AI-written text to
-     the public, so the server releases it only to the signed-in owner.
-
-   Neither read can change the bot. A failed read hides the AI parts and the
-   screens fall back to the app's own wording. Polling follows the app's
-   shared rhythm (a hidden tab never polls). */
-
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { getNeon } from "@/lib/neon/client";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useLiveRefresh } from "@/lib/hooks/useLiveRefresh";
-import { callForDecision, primaryStudy, type AiCall, type AiIdea, type AiIdeaCondition, type AiIdeaScore, type AiNote, type AiStudyScore } from "@/lib/plain/ai";
-
-export type OwnerAiStatus = "signed-out" | "checking" | "ready" | "not-owner" | "unavailable";
+import { primaryStudy, type AiCall, type AiIdea, type AiIdeaCondition, type AiIdeaScore, type AiNote, type AiStudyScore } from "@/lib/plain/ai";
 
 interface AiState {
   /** null until the first read; studies empty when the helper is not set up. */
   scoreboard: { available: boolean; updatedAt: string | null; studies: AiStudyScore[]; ideas: AiIdeaScore[] } | null;
   primary: AiStudyScore | null;
-  ownerStatus: OwnerAiStatus;
-  calls: AiCall[];
-  notes: AiNote[];
-  /** Owner-only: what each AI research idea says (keyed like the public scores). */
-  ideas: AiIdea[];
-  callFor: (decisionKey: string) => AiCall | null;
-  noteFor: (kind: AiNote["kind"], subject: string) => AiNote | null;
   refresh: () => void;
 }
 
 const Context = createContext<AiState>({
-  scoreboard: null, primary: null, ownerStatus: "signed-out", calls: [], notes: [], ideas: [],
-  callFor: () => null, noteFor: () => null, refresh: () => {},
+  scoreboard: null, primary: null, refresh: () => {},
 });
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -85,6 +63,7 @@ export function parseScoreboard(raw: unknown): AiState["scoreboard"] {
       waiting: str(s.waiting) ? s.waiting.slice(0, 200) : null,
     });
   }
+  if (!raw.available) return { available: false, studies: [], ideas: [], updatedAt: null };
   return { available: raw.available, updatedAt: str(raw.updatedAt) ? raw.updatedAt : null, studies, ideas };
 }
 
@@ -118,76 +97,21 @@ export function parseOwnerAi(raw: unknown): { calls: AiCall[]; notes: AiNote[]; 
 
 export function AiProvider({ children }: { children: React.ReactNode }) {
   const [scoreboard, setScoreboard] = useState<AiState["scoreboard"]>(null);
-  const [ownerStatus, setOwnerStatus] = useState<OwnerAiStatus>("signed-out");
-  const [owner, setOwner] = useState<{ calls: AiCall[]; notes: AiNote[]; ideas: AiIdea[] }>({ calls: [], notes: [], ideas: [] });
-  const signedIn = useRef(false);
-  const busy = useRef(false);
-
   const loadScoreboard = useCallback(async () => {
     try {
       const res = await fetch("/api/ai/scoreboard", { headers: { Accept: "application/json" } });
       const parsed = res.ok ? parseScoreboard(await res.json().catch(() => null)) : null;
       setScoreboard(parsed ?? { available: false, updatedAt: null, studies: [], ideas: [] });
     } catch {
-      setScoreboard((prev) => prev ?? { available: false, updatedAt: null, studies: [], ideas: [] });
+      setScoreboard({ available: false, updatedAt: null, studies: [], ideas: [] });
     }
   }, []);
 
-  const loadOwner = useCallback(async () => {
-    if (!signedIn.current || busy.current) return;
-    busy.current = true;
-    try {
-      const { data, error } = await getNeon().auth.getSession();
-      const token = data.session?.access_token;
-      if (error || !token || data.session?.user?.is_anonymous) { setOwnerStatus("signed-out"); return; }
-      setOwnerStatus((s) => (s === "ready" ? s : "checking"));
-      const res = await fetch("/api/ai/owner", { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
-      if (res.status === 401 || res.status === 403) { setOwnerStatus("not-owner"); setOwner({ calls: [], notes: [], ideas: [] }); return; }
-      const parsed = res.ok ? parseOwnerAi(await res.json().catch(() => null)) : null;
-      if (!parsed) { setOwnerStatus("unavailable"); return; }
-      setOwner(parsed);
-      setOwnerStatus("ready");
-    } catch {
-      setOwnerStatus("unavailable");
-    } finally {
-      busy.current = false;
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadScoreboard();
-    let alive = true;
-    let subscription: { unsubscribe: () => void } | null = null;
-    try {
-      const auth = getNeon().auth;
-      void auth.getSession().then(({ data }) => {
-        if (!alive) return;
-        signedIn.current = !!data.session?.access_token && !data.session.user?.is_anonymous;
-        if (signedIn.current) void loadOwner();
-      }).catch(() => {});
-      subscription = auth.onAuthStateChange((_event, session) => {
-        signedIn.current = !!session?.access_token && !session.user?.is_anonymous;
-        if (signedIn.current) void loadOwner();
-        else { setOwnerStatus("signed-out"); setOwner({ calls: [], notes: [], ideas: [] }); }
-      }).data.subscription;
-    } catch {
-      /* No auth client (tests, offline): AI words simply stay hidden. */
-    }
-    return () => { alive = false; subscription?.unsubscribe(); };
-  }, [loadScoreboard, loadOwner]);
-
-  const refresh = useCallback(() => { void loadScoreboard(); void loadOwner(); }, [loadScoreboard, loadOwner]);
-  useLiveRefresh(refresh, 5 * 60_000);
-
-  const value = useMemo<AiState>(() => {
-    const primary = primaryStudy(scoreboard?.studies ?? []);
-    return {
-      scoreboard, primary, ownerStatus, calls: owner.calls, notes: owner.notes, ideas: owner.ideas,
-      callFor: (key) => callForDecision(owner.calls, key, primary?.id),
-      noteFor: (kind, subject) => owner.notes.find((n) => n.kind === kind && n.subject === subject) ?? null,
-      refresh,
-    };
-  }, [scoreboard, ownerStatus, owner, refresh]);
+  useEffect(() => { void loadScoreboard(); }, [loadScoreboard]);
+  useLiveRefresh(loadScoreboard, 5 * 60_000);
+  const value = useMemo<AiState>(() => ({
+    scoreboard, primary: primaryStudy(scoreboard?.studies ?? []), refresh: loadScoreboard,
+  }), [scoreboard, loadScoreboard]);
 
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

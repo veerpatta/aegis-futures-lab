@@ -145,3 +145,13 @@
   line-height: 1.5;
   color: var(--text);
 }
+
+.history {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.history .study { display: grid; gap: 6px; }

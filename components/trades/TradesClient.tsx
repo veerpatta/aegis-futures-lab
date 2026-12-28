@@ -13,6 +13,8 @@
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useExperiment } from "@/components/providers/ExperimentProvider";
+import { usePaperStatus } from "@/components/providers/PaperStatusProvider";
+import { requestRefresh } from "@/lib/hooks/useLiveRefresh";
 import { usePrivacy } from "@/components/providers/PrivacyProvider";
 import { useZone } from "@/components/providers/ZoneProvider";
 import ActivityPanel from "@/components/experiment/ActivityPanel";
@@ -46,6 +48,7 @@ function ViewLink({ select }: { select: (view: TradeFilter) => void }) {
 
 export default function TradesClient() {
   const exp = useExperiment();
+  const status = usePaperStatus();
   const { mask } = usePrivacy();
   const { zone } = useZone();
   const [filter, setFilter] = useState<TradeFilter>("all");
@@ -63,6 +66,7 @@ export default function TradesClient() {
       <header className={page.head}>
         <h1 className="pageTitle">Trades</h1>
         <p className={page.paperLine}>Virtual money only · Prices delayed 10–15 minutes · After modeled costs</p>
+        <p className={page.note} role="status">{status.title} · {status.detail}</p>
       </header>
 
       <section className={`${page.card} ${s.summary}`} aria-label="Trade summary">
@@ -73,13 +77,13 @@ export default function TradesClient() {
         <div className={s.summaryStats}>
           <span><b className="num">{totals ? totals.closed : "—"}</b> closed</span>
           <span><b className="num">{totals ? totals.wins : "—"}</b> won</span>
-          <span><b className="num">{totals ? totals.closed - totals.wins : "—"}</b> lost</span>
+          <span><b className="num">{totals ? totals.closed - totals.wins : "—"}</b> other finishes</span>
           <span><b className="num">{open ?? "—"}</b> open</span>
           <span>Result <b className={`num ${tone(totals?.net)}`}>{totals ? mask(money(totals.net)) : "—"}</b></span>
         </div>
         <p className={page.note}>
           Campaign {o?.experiment.campaign ?? "—"}
-          {totals ? ` · costs paid ${mask(money(totals.fees, false))}` : ""}
+          {totals ? ` · fees paid ${mask(money(totals.fees, false))}` : ""}
           {o?.account?.data_as_of ? ` · prices through ${stampIn(Date.parse(o.account.data_as_of) / 1000, zone)}` : ""}
         </p>
       </section>
@@ -96,15 +100,15 @@ export default function TradesClient() {
       {trades.failed && (
         <p className={page.warning}>
           Trades could not load.{" "}
-          <button type="button" onClick={() => void trades.load(0)}>Try again</button>
+          <button type="button" onClick={requestRefresh}>Try again</button>
         </p>
       )}
-      {!trades.ready && !exp.loading ? (
+      {trades.failed && !trades.rows.length ? null : !trades.ready && !exp.loading ? (
         <p className={page.empty}>The virtual account is not set up yet, so there are no bot trades to show.</p>
       ) : trades.rows.length === 0 && trades.loading ? (
         <p className={page.loading} role="status">Loading trades…</p>
       ) : trades.rows.length === 0 ? (
-        <p className={page.empty}>No {filter === "all" ? "" : `${FILTERS.find((f) => f.key === filter)?.label.toLowerCase()} `}trades yet. Quiet days are normal: the bot waits for a setup.</p>
+        <p className={page.empty}>{filter === "all" ? "No decisions are recorded for this run." : `No decisions match the “${FILTERS.find(f => f.key === filter)?.label}” filter.`}</p>
       ) : (
         <section className={page.stack} aria-label="Bot trades" aria-busy={trades.loading}>
           <div className={page.list}>{trades.rows.map((r) => <TradeRow key={`${filter}:${r.id}`} row={r} />)}</div>

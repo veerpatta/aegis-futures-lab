@@ -1,20 +1,5 @@
-/* Which free models are answering, shared by every server instance through
-   the ai_model_health table (db/migrations/20261107_ai_deepseek.sql).
-
-   Why: a "not found" costs about 0.2 s, but on 2026-11-06 DeepSeek V4.1 Flash,
-   which NVIDIA lists, answered every request with "upstream request failed"
-   (502) after about 30 s, more than half of a 55 s pass. So:
-   - a model whose last attempts failed RESTS before it is asked again:
-     15 minutes after one failure, doubling with each failure in a row, at
-     most six hours; one answer clears it;
-   - a model on PROBATION (PROBATION_MODELS in ./nvidia) is not asked by any
-     chain until it has answered once. Its waiting second-opinion study probes
-     it every six hours with `healthCheck`, which asks even a resting model.
-
-   Health only decides whether to ASK a model. It never changes an answer or a
-   study's rules, and a failure to read or save it is ignored: without a record
-   every model is asked as before, except those on probation. */
-
+/* Shared availability is separate from study quality. A recovery may
+   bypass initial probation, never a cooldown or an unreadable health book. */
 import { isModelId, PROBATION_MODELS, type ChatAttempt, type ModelHealth } from "./nvidia";
 
 export const REST_BASE_MS = 15 * 60_000;
@@ -61,18 +46,50 @@ export function restMs(fails: number): number {
   return Math.min(REST_MAX_MS, REST_BASE_MS * 2 ** Math.min(fails - 1, 20));
 }
 
+// Persist an upper bound through the existing restricted code field. A
+// second instance must never resume earlier than the provider requested.
+function failureCode(attempt: ChatAttempt, now: number) {
+  if (attempt.outcome !== "rate-limited") return attempt.outcome;
+  const wait = (attempt.retryUntil ?? now) - now;
+  if (wait <= REST_MAX_MS) return "rate-limited";
+  if (wait <= 24 * 3600_000) return "rate-limited-day";
+  if (wait <= 168 * 3600_000) return "rate-limited-week";
+  return "rate-limited-hold";
+}
+
+export function restUntil(row: HealthRow | undefined): number | null {
+  if (!row || row.fails <= 0 || row.failAt === null) return null;
+  if (row.code === "rate-limited-hold") return null;
+  const ms = row.code === "not-found" ? [6, 24, 72, 168][Math.min(row.fails, 4) - 1] * 3600_000
+    : row.code === "rate-limited-week" ? 168 * 3600_000
+    : row.code === "rate-limited-day" ? 24 * 3600_000
+    : row.code === "rate-limited" ? REST_MAX_MS : restMs(row.fails);
+  return row.failAt + ms;
+}
+
 export function isUsable(model: string, row: HealthRow | undefined, now: number): boolean {
   if (PROBATION_MODELS.has(model) && (!row || row.okAt === null)) return false;
   if (!row || row.fails <= 0) return true;
-  return now >= (row.failAt ?? 0) + restMs(row.fails);
+  return now >= (restUntil(row) ?? Infinity);
+}
+
+function providerDeadline(row: HealthRow | undefined) {
+  return row && row.fails > 0 && row.code?.startsWith("rate-limited") ? restUntil(row) ?? Infinity : -Infinity;
+}
+
+// An in-flight answer or a shorter limit cannot lift a credential-wide hold.
+// Apply this both before saving and when asynchronous saves return out of order.
+function preserveHold(current: HealthRow | undefined, incoming: HealthRow, at: number) {
+  return current && providerDeadline(current) > Math.max(at, providerDeadline(incoming)) ? current : incoming;
 }
 
 /** The row after one more signal (what the database upsert computes too). */
 export function nextRow(row: HealthRow | undefined, signal: "ok" | "fail", code: string, at: number): HealthRow {
   const r = row ?? { okAt: null, failAt: null, fails: 0, code: null };
-  return signal === "ok"
+  const result = signal === "ok"
     ? { ...r, okAt: Math.max(r.okAt ?? at, at), fails: 0 }
     : { ...r, failAt: Math.max(r.failAt ?? at, at), fails: Math.min(r.fails + 1, 1000), code };
+  return preserveHold(row, result, at);
 }
 
 export interface HealthStore {
@@ -83,10 +100,9 @@ export interface HealthStore {
 
 /** One pass's (or one request's) view of the shared record. */
 export class HealthBook implements ModelHealth {
-  private constructor(private readonly rows: Map<string, HealthRow>, private readonly store: HealthStore | null) {}
+  private constructor(private readonly rows: Map<string, HealthRow>, private store: HealthStore | null) {}
 
-  /** Never throws: an unreadable record gives an empty book that still keeps
-      models on probation out, and does not try to save. */
+  /** An unreadable record disables attempts and saves for the pass. */
   static async open(store: HealthStore | null): Promise<HealthBook> {
     if (!store) return new HealthBook(new Map(), null);
     try {
@@ -97,7 +113,17 @@ export class HealthBook implements ModelHealth {
   }
 
   usable(model: string, now: number): boolean {
-    return isUsable(model, this.rows.get(model), now);
+    return this.store !== null && !this.throttled(now) && isUsable(model, this.rows.get(model), now);
+  }
+
+  private throttled(now: number) {
+    return [...this.rows.values()].some(r => providerDeadline(r) > now);
+  }
+
+  recoveryDue(model: string, now: number): boolean {
+    if (!this.store || this.throttled(now)) return false;
+    const row = this.rows.get(model);
+    return !row || row.fails === 0 || (restUntil(row) ?? Infinity) <= now;
   }
 
   /** The listed models that are resting now (for counts in a pass report). */
@@ -108,13 +134,16 @@ export class HealthBook implements ModelHealth {
   async record(attempt: ChatAttempt, now: number): Promise<void> {
     const signal = healthSignal(attempt);
     if (!signal || !isModelId(attempt.model)) return;
-    this.rows.set(attempt.model, nextRow(this.rows.get(attempt.model), signal, attempt.outcome, now));
+    const code = failureCode(attempt, now);
+    this.rows.set(attempt.model, nextRow(this.rows.get(attempt.model), signal, code, now));
     if (!this.store) return;
     try {
-      const saved = await this.store.save(attempt.model, signal, attempt.outcome, now);
-      if (saved) this.rows.set(attempt.model, saved);
+      const saved = await this.store.save(attempt.model, signal, code, now);
+      if (saved) this.rows.set(attempt.model, preserveHold(this.rows.get(attempt.model), saved, now));
+      else this.store = null;
     } catch {
-      /* best effort */
+      // Preserve this answer but do not risk a second attempt on stale health.
+      this.store = null;
     }
   }
 }
@@ -138,6 +167,18 @@ function rowOf(r: Record<string, unknown>): HealthRow | null {
 }
 
 const COLUMNS = `extract(epoch FROM ok_at) * 1000 AS ok_ms, extract(epoch FROM fail_at) * 1000 AS fail_ms, fails, fail_code`;
+
+// Both references below are fixed SQL identifiers. Check the locked row,
+// never a prior read. A superseded update returns no row and ends this pass.
+const holdDeadline = (ref: "h" | "excluded") => `
+  CASE WHEN ${ref}.fails > 0 THEN
+    CASE ${ref}.fail_code
+      WHEN 'rate-limited' THEN ${ref}.fail_at + interval '6 hours'
+      WHEN 'rate-limited-day' THEN ${ref}.fail_at + interval '24 hours'
+      WHEN 'rate-limited-week' THEN ${ref}.fail_at + interval '168 hours'
+      WHEN 'rate-limited-hold' THEN 'infinity'::timestamptz
+    END
+  END`;
 
 export class PgHealthStore implements HealthStore {
   constructor(private readonly db: Db) {}
@@ -164,6 +205,8 @@ export class PgHealthStore implements HealthStore {
          fails = CASE WHEN $2::boolean THEN 0 ELSE least(h.fails + 1, 1000) END,
          fail_code = CASE WHEN $2::boolean THEN h.fail_code ELSE $4::text END,
          updated_at = now()
+       WHERE coalesce(${holdDeadline("h")}, '-infinity'::timestamptz)
+         <= greatest($3::timestamptz, ${holdDeadline("excluded")})
        RETURNING ${COLUMNS}`,
       [model, signal === "ok", new Date(at).toISOString(), code]);
     return rows[0] ? rowOf(rows[0]) : null;

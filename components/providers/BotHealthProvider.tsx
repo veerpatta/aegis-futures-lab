@@ -25,12 +25,12 @@ import {
 import {
   getNeon,
   type BotPolicyRow,
-  type EngineClockRow,
   type EngineRunRow,
 } from "@/lib/neon/client";
 import { streamLabel } from "@/lib/engine/streams";
 import { COMPONENT_LABELS, failedComponents, type EngineComponent } from "@/lib/engine/markers";
-import { dataDelayed, engineScheduled, fmtStamp } from "@/lib/time/session";
+import { dataDelayed, fmtStamp } from "@/lib/time/session";
+import { exchange } from "@/lib/paper-report/slots";
 import { useData } from "./DataProvider";
 import { useZone } from "./ZoneProvider";
 
@@ -49,8 +49,7 @@ interface BotHealthValue {
   runs: EngineRunRow[];
   policy: BotPolicyRow[];
   lastRun: EngineRunRow | null;
-  /** The engine clock's latest attempt (lib/clock/handler.ts), or null if it never ran. */
-  clock: EngineClockRow | null;
+  nowSec: number | null;
   /** No run scheduled right now — weekend or outside the cron's UTC hours. */
   asleep: boolean;
   /** A scheduled run is overdue. Never true while `asleep`. */
@@ -74,7 +73,6 @@ const BotHealthContext = createContext<BotHealthValue | null>(null);
 export function BotHealthProvider({ children }: { children: React.ReactNode }) {
   const [runs, setRuns] = useState<EngineRunRow[]>([]);
   const [policy, setPolicy] = useState<BotPolicyRow[]>([]);
-  const [clockRow, setClockRow] = useState<EngineClockRow | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadedAt, setLoadedAt] = useState<number | null>(null);
@@ -90,7 +88,7 @@ export function BotHealthProvider({ children }: { children: React.ReactNode }) {
     if (manual) setRefreshing(true);
     try {
       const supabase = getNeon();
-      const [runsRes, policyRes, clockRes] = await Promise.all([
+      const [runsRes, policyRes] = await Promise.all([
         supabase
           .from("engine_runs")
           .select("*")
@@ -101,17 +99,9 @@ export function BotHealthProvider({ children }: { children: React.ReactNode }) {
           .select("*")
           .order("changed_at", { ascending: false })
           .limit(50),
-        supabase
-          .from("engine_clock")
-          .select("fired_at,route,outcome,http_status,message")
-          .eq("route", "engine")
-          .order("fired_at", { ascending: false })
-          .limit(1),
       ]);
       if (!runsRes.error) setRuns((runsRes.data ?? []) as EngineRunRow[]);
       if (!policyRes.error) setPolicy((policyRes.data ?? []) as BotPolicyRow[]);
-      // Best effort: the timer line simply says less when its log is unreadable.
-      if (!clockRes.error) setClockRow(((clockRes.data ?? [])[0] as EngineClockRow | undefined) ?? null);
       /* supabase-js reports PostgREST failures on `res.error` rather than
          throwing, so this `catch` never sees them. Bumping `loadedAt`
          regardless made the chip say "Updated just now" over a snapshot that
@@ -144,10 +134,6 @@ export function BotHealthProvider({ children }: { children: React.ReactNode }) {
   }, [load]);
 
   const lastRun = runs[0] ?? null;
-  /* Asleep is not stale. The engine's cron only fires 06:00-21:59 UTC Mon-Fri,
-     so a Friday-evening-to-Monday-morning silence is the schedule working, not
-     a missed check. Reporting it as "has not checked in recently" was the
-     single loudest false alarm on the dashboard. */
   /* The clock is read after mount, never during render: pages are pre-built,
      so a render-time Date.now() made the server say "asleep" while the phone
      said "checking", and React threw away the whole page (hydration error
@@ -159,7 +145,7 @@ export function BotHealthProvider({ children }: { children: React.ReactNode }) {
     return () => clearInterval(id);
   }, []);
   const clock = nowMs ?? 0;
-  const asleep = nowMs !== null && !engineScheduled(Math.floor(clock / 1000));
+  const asleep = nowMs !== null && ["break", "weekend", "holiday", "early"].includes(exchange(Math.floor(clock / 1000)));
   const overdue =
     nowMs !== null && (!lastRun || clock - new Date(lastRun.ran_at).getTime() > STALE_AFTER_MIN * 60_000);
   const stale = !asleep && overdue;
@@ -172,28 +158,12 @@ export function BotHealthProvider({ children }: { children: React.ReactNode }) {
   /* Everything the bell is allowed to claim, derived from real rows only. */
   const alerts = useMemo<BotAlert[]>(() => {
     const out: BotAlert[] = [];
-    if (!loading && stale)
-      out.push({
-        id: "stale",
-        tone: "warn",
-        text: lastRun
-          ? "The bot has not checked in recently — signals catch up on the next pass"
-          : "No engine runs recorded yet",
-      });
-    if (lastRun && lastRun.status === "error")
-      out.push({ id: "run-failed", tone: "bad", text: "The last check failed" });
-    if (delayed)
-      out.push({
-        id: "delayed",
-        tone: "warn",
-        text: "Data delayed more than usual — signals catch up on the next pass",
-      });
     const labels = [...new Set(failing.map((c) => COMPONENT_LABELS[c]))];
     for (const label of labels)
       out.push({
         id: `component-${label}`,
         tone: "warn",
-        text: `${label} had a problem on the last check. Trade ideas are still being checked.`,
+        text: `${label} had a problem on the last check.`,
       });
 
     const latest = new Map<string, BotPolicyRow>();
@@ -203,7 +173,7 @@ export function BotHealthProvider({ children }: { children: React.ReactNode }) {
       out.push({
         id: `paused-${stream}`,
         tone: "warn",
-        text: `${streamLabel(stream)} paused by the breaker — still simulating, hidden from the numbers`,
+        text: `${streamLabel(stream)} has a source pause. The practice learner may still record its ideas.`,
       });
     }
 
@@ -218,14 +188,14 @@ export function BotHealthProvider({ children }: { children: React.ReactNode }) {
       });
 
     return out;
-  }, [loading, stale, lastRun, delayed, failing, policy, events, zone, clock]);
+  }, [failing, policy, events, zone, clock]);
 
   const value = useMemo<BotHealthValue>(
     () => ({
       runs,
       policy,
       lastRun,
-      clock: clockRow,
+      nowSec: nowMs === null ? null : Math.floor(nowMs / 1000),
       asleep,
       stale,
       delayed,
@@ -242,7 +212,7 @@ export function BotHealthProvider({ children }: { children: React.ReactNode }) {
       runs,
       policy,
       lastRun,
-      clockRow,
+      nowMs,
       asleep,
       stale,
       delayed,

@@ -12,7 +12,8 @@
 import { usePaper } from "@/components/providers/PaperProvider";
 import { useBotHealth } from "@/components/providers/BotHealthProvider";
 import { botState } from "@/lib/paper/overview";
-import { botSentence, healthLook } from "@/lib/plain/bot";
+import { usePaperStatus } from "@/components/providers/PaperStatusProvider";
+import { botSentence } from "@/lib/plain/bot";
 import { ago } from "@/lib/time/session";
 import styles from "./plain.module.css";
 
@@ -21,7 +22,8 @@ export default function StatusHero({ action }: { action?: React.ReactNode }) {
   const health = useBotHealth();
   const failed = paper.errors.includes("Account");
   const state = botState(paper.data, failed);
-  const look = healthLook(health);
+  const status = usePaperStatus();
+  const look = { label: status.title, detail: status.detail, tone: status.moving ? "good" : "warn" };
   const sentence = paper.loading ? "Checking the bot and the practice account…" : botSentence(state.label, paper.data);
   const tone = paper.loading ? "dim" : state.tone;
 

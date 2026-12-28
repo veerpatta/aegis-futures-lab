@@ -11,9 +11,9 @@ import { chat, DEEPSEEK_V41_FLASH, GEMMA_4, KIMI_K26, KIMI_K31_PRO, NEMOTRON_ULT
    has answered once. */
 
 const KEY = "nvapi-" + "h".repeat(40);
-const env = { NVIDIA_API_KEY: KEY };
+const env = { AEGIS_PRIVATE_EVALUATION: 'true', NVIDIA_API_KEY: KEY };
 const T0 = Date.parse("2026-11-09T15:00:00Z");
-const ok = (content: string) => new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 });
+const ok = (content: string, model?: string) => new Response(JSON.stringify({ model, choices: [{ message: { content } }] }), { status: 200 });
 const attempt = (model: string, outcome: ChatAttempt["outcome"], ms = 500): ChatAttempt => ({ model, outcome, status: null, ms });
 
 /** In-memory store with the database's semantics. */
@@ -76,7 +76,7 @@ describe("the chain with the health record", () => {
     const fetch = vi.fn(async (_u: string | URL | Request, init?: RequestInit) => {
       const model = JSON.parse(String(init?.body)).model as string;
       asked.push(model);
-      return model.startsWith("moonshotai/") ? new Response("", { status: 404 }) : ok("fine");
+      return model.startsWith("moonshotai/") ? new Response("", { status: 404 }) : ok("fine", model);
     });
     const { store } = memStore();
     const book = await HealthBook.open(store);
@@ -120,14 +120,15 @@ describe("the chain with the health record", () => {
     expect(rows.get(DEEPSEEK_V41_FLASH)?.fails).toBe(2);
   });
 
-  it("keeps DeepSeek out when the record cannot be read, and never lets a failed save break an answer", async () => {
+  it("stops every model if the book is unavailable and keeps the answer that preceded a failed save", async () => {
     const fetch = vi.fn(async () => ok("fine"));
     const broken: HealthStore = { load: async () => { throw new Error("db down"); }, save: async () => { throw new Error("db down"); } };
     const book = await HealthBook.open(broken);
     expect(book.usable(DEEPSEEK_V41_FLASH, T0)).toBe(false);
-    expect(book.usable(GEMMA_4, T0)).toBe(true);
-    const r = await chat({ system: "s", user: "u", models: [DEEPSEEK_V41_FLASH, GEMMA_4] }, { fetch: fetch as unknown as typeof globalThis.fetch, env, now: () => T0, health: book });
-    expect(r.model).toBe(GEMMA_4);
+    expect(book.usable(GEMMA_4, T0)).toBe(false);
+    await expect(chat({ system: "s", user: "u", models: [DEEPSEEK_V41_FLASH, GEMMA_4] }, { fetch, env, now: () => T0, health: book }))
+      .rejects.toMatchObject({ code: "all-unavailable" });
+    expect(fetch).not.toHaveBeenCalled();
     const saving: HealthStore = { load: async () => new Map(), save: async () => { throw new Error("db down"); } };
     const r2 = await chat({ system: "s", user: "u", models: [GEMMA_4] }, { fetch: fetch as unknown as typeof globalThis.fetch, env, now: () => T0, health: await HealthBook.open(saving) });
     expect(r2.text).toBe("fine");
@@ -164,5 +165,106 @@ describe("PgHealthStore", () => {
     expect(upsert.sql).toMatch(/ON CONFLICT \(model\) DO UPDATE/);
     expect(upsert.sql).toMatch(/least\(h\.fails \+ 1, 1000\)/);
     expect(upsert.values).toEqual([DEEPSEEK_V41_FLASH, false, new Date(T0).toISOString(), "busy"]);
+  });
+});
+
+describe("evaluation transport is separate from the paper ledger", () => {
+  const model = NEMOTRON_ULTRA;
+  const req = { registeredModel: model, models: [model], system: "fixture", user: "test" };
+  const reply = (id?: string) => ({ model: id, choices: [{ delta: { content: "test" } }] });
+  const stream = (...ids: (string | undefined)[]) => new Response(ids.map(id =>
+    "data: " + JSON.stringify(reply(id)) + "\n\n").join("") + "data: [DONE]\n\n",
+    { headers: { "content-type": "text/event-stream" } });
+  it("only accepts the registered identity in JSON and in every scored stream fragment", async () => {
+    for (const response of [ok("unbound"), ok("wrong", GEMMA_4), stream(undefined), stream(GEMMA_4),
+      stream(model, GEMMA_4), stream(model, undefined)]) {
+      const fetch = vi.fn(async () => response);
+      const health = await HealthBook.open(memStore().store);
+      await expect(chat(req, { fetch, env, health, now: () => T0 })).rejects.toMatchObject({ code: "all-unavailable" });
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(health.usable(model, T0 + 1)).toBe(false);
+    }
+    for (const response of [ok("bound", model), stream(model, model)]) {
+      const health = await HealthBook.open(memStore().store);
+      const answer = await chat(req, { fetch: async () => response, env, health, now: () => T0 });
+      expect(answer.model).toBe(model);
+    }
+  });
+  it("never starts an unverified attempt when the health book is absent or throws", async () => {
+    const fetch = vi.fn(async () => ok("bound", model));
+    for (const health of [undefined, await HealthBook.open(null),
+      { usable: () => { throw Error("offline"); }, record: () => {} }]) {
+      for (const healthCheck of [false, true]) {
+        await expect(chat({ ...req, healthCheck }, { fetch, env, health, now: () => T0 }))
+          .rejects.toMatchObject({ code: "all-unavailable" });
+      }
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("blocks a substitute chain before sending and stops on an unwritable health record", async () => {
+    const health = await HealthBook.open({ load: async () => new Map(), save: async () => null });
+    const fetch = vi.fn(async () => ok("bound", model));
+    await expect(chat({ ...req, models: [model, GEMMA_4] }, { fetch, env, health, now: () => T0 }))
+      .rejects.toMatchObject({ code: "bad-request" });
+    expect(fetch).not.toHaveBeenCalled();
+    await expect(chat(req, { fetch, env, health, now: () => T0 })).resolves.toMatchObject({ model });
+    expect(health.usable(model, T0 + 1)).toBe(false);
+    expect(health.recoveryDue(model, T0 + 1)).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+  it("honours a longer provider throttle on another model in a cold process", async () => {
+    const { store } = memStore();
+    const health = await HealthBook.open(store);
+    const fetch = vi.fn(async () => new Response("", { status: 429, headers: { "Retry-After": "28800" } }));
+    await expect(chat(req, { fetch, env, health, now: () => T0 })).rejects.toMatchObject({ code: "rate-limited" });
+    resetAvailability();
+    const cold = await HealthBook.open(store);
+    expect(cold.usable(GEMMA_4, T0 + 7 * 3600_000)).toBe(false);
+    expect(cold.recoveryDue(model, T0 + 7 * 3600_000)).toBe(false);
+    expect(cold.usable(GEMMA_4, T0 + 24 * 3600_000)).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("overlapping evaluation results respect the provider hold", () => {
+  const hour = 3600_000;
+  const limited = { ...attempt(NEMOTRON_ULTRA, "rate-limited"), retryUntil: T0 + 8 * hour };
+  it.each(["ok", "busy", "not-found", "rate-limited"] as const)("keeps the later deadline on either completion order with %s", async outcome => {
+    for (const first of [true, false]) {
+      const { store } = memStore();
+      const [a, b] = await Promise.all([HealthBook.open(store), HealthBook.open(store)]);
+      const other = () => b.record(attempt(NEMOTRON_ULTRA, outcome), T0 + 5000);
+      if (!first) await other();
+      await a.record(limited, T0);
+      if (first) await other();
+      const cold = await HealthBook.open(store);
+      expect(cold.usable(GEMMA_4, T0 + 7 * hour)).toBe(false);
+      expect(cold.recoveryDue(NEMOTRON_ULTRA, T0 + 23 * hour)).toBe(false);
+      expect(cold.usable(GEMMA_4, T0 + 24 * hour + 5000)).toBe(true);
+    }
+  });
+  it("does not re-enable a warm book on an out-of-order save response", async () => {
+    let release!: () => void;
+    const waiting = new Promise<void>(done => { release = done; });
+    const { store } = memStore();
+    const book = await HealthBook.open({ load: store.load, save: async (...args) => {
+      const result = await store.save(...args);
+      if (args[1] === "ok") await waiting;
+      return result;
+    } });
+    const success = book.record(attempt(NEMOTRON_ULTRA, "ok"), T0);
+    await book.record(limited, T0 + 1000);
+    release();
+    await success;
+    expect(book.usable(GEMMA_4, T0 + 2 * hour)).toBe(false);
+  });
+  it("allows a longer throttle to extend a pause, then releases after its full duration", async () => {
+    const { store } = memStore();
+    const book = await HealthBook.open(store);
+    await book.record(limited, T0);
+    await book.record({ ...limited, retryUntil: T0 + 25 * hour }, T0 + 1000);
+    const cold = await HealthBook.open(store);
+    expect(cold.recoveryDue(GEMMA_4, T0 + 72 * hour)).toBe(false);
+    expect(cold.recoveryDue(GEMMA_4, T0 + 168 * hour + 1000)).toBe(true);
   });
 });

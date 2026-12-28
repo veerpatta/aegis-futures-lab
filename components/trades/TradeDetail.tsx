@@ -1,12 +1,6 @@
 "use client";
 
-/* One bot trade, told as a story (plan:
-   docs/superpowers/plans/2026-11-07-free-ai-and-ui-revamp.md): the result
-   first, then what happened in plain words (the AI's note for the signed-in
-   owner, the app's own words otherwise), the AI's second opinion, the
-   timeline and costs, and, folded, the rule and the values saved at decision
-   time. No story is invented after a loss: a single result is not a pattern,
-   and the page says so. */
+/* Generated only from the recorded decision, execution and separate counterfactual. */
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -18,7 +12,8 @@ import ShowNumbers from "@/components/ui/ShowNumbers";
 import PriceLadder from "@/components/signals/PriceLadder";
 import { WidgetIcon } from "@/components/widgets/TradingWidgets";
 import type { ExpTradeRow } from "@/lib/experiment/view";
-import { PROVENANCE, cancelWords, exitWords, skipWords, versionName, decisionExplanation, learningOutcomeWords, learningPracticeNet } from "@/lib/plain/experiment";
+import { PROVENANCE, cancelWords, exitWords, savedReason, versionName, decisionExplanation, learningOutcomeWords, learningPracticeNet } from "@/lib/plain/experiment";
+import { methodName } from "@/lib/plain/strategies";
 import { marketName } from "@/lib/plain/idea";
 import { COMMISSION_RT, pointValue } from "@/lib/experiment/policy";
 import { money } from "@/lib/format";
@@ -30,8 +25,6 @@ import { outcomeLine, sideWord } from "./TradeRow";
 import dynamic from "next/dynamic";
 import { ENABLED } from "@/lib/session-strength/model";
 import Fold from "@/components/ui/Fold";
-import { useAi } from "@/components/ai/AiProvider";
-import { AiByline, AiOpinion } from "@/components/ai/AiViews";
 import { tradeStory } from "@/lib/plain/recap";
 import TimeMachine from "./TimeMachine";
 import { TM_SUMMARY, TM_TITLE } from "@/lib/plain/timemachine";
@@ -41,9 +34,8 @@ const px = (v: number | null | undefined) => (v === null || v === undefined ? "�
 const DecisionReplay = dynamic(() => import("@/components/strength/DecisionReplay"), { loading: () => <p>Opening the replay…</p> });
 
 export default function TradeDetail({ id }: { id: string }) {
-  const { mask } = usePrivacy();
+  const { mask, privacy } = usePrivacy();
   const { zone } = useZone();
-  const ai = useAi();
   const [row, setRow] = useState<ExpTradeRow | null>(null);
   const [state, setState] = useState<"loading" | "missing" | "failed" | "ok">("loading");
   const [viewing, setViewing] = useState<string | null>(null);
@@ -105,11 +97,18 @@ export default function TradeDetail({ id }: { id: string }) {
   const open = row.position_status === "open";
   const unrealized = open && row.mark !== null && row.fill_price !== null ? (row.mark - row.fill_price) * (row.side === "LONG" ? 1 : -1) * pointValue(row.symbol) * row.qty - COMMISSION_RT * row.qty : null;
   const shownResult = closed ? row.net : unrealized;
-  const slipDollars = ((row.entry_slip ?? 0) + (row.exit_slip ?? 0)) * pointValue(row.symbol) * (row.qty || 1);
+  const slipDollars = row.entry_slip == null || row.exit_slip == null ? null : (row.entry_slip + row.exit_slip) * pointValue(row.symbol) * (row.qty || 1);
   const idea = row.idea;
   const prov = PROVENANCE[row.provenance];
   const shadowNet = learningPracticeNet(row);
-  const note = ai.ownerStatus === "ready" ? ai.noteFor("trade", row.decision_key) : null;
+  const rule = row.model_version_id?.endsWith(":v1-take-all") ? "The original rule accepts every eligible idea within the risk limits." :
+    row.threshold != null && row.p_win != null ? `Saved chance of a win ${(row.p_win * 100).toFixed(1)}%. This version needed ${(row.threshold * 100).toFixed(1)}%.` :
+    "The rule comparison was not recorded.";
+  const alternative = !taken ? shadowNet === null ? `No comparison available. ${learningOutcomeWords(row)}` :
+    `${shadowNet === 0 ? "No difference." : shadowNet > 0 ? "Yes, for this idea alone." : "No, the skip avoided a loss."} The hypothetical ${row.shadow_qty}-contract result was ${mask(money(shadowNet))} after costs. It never enters the balance.` :
+    closed && row.net != null ? `${row.net < 0 ? "Yes, skipping would have avoided this loss." : row.net > 0 ? "No, skipping would have missed this gain." : "The result was even."} A skip earns zero. One outcome cannot prove a rule is better.` :
+      row.position_status === "cancelled" ? "No difference. No order filled, so neither choice changed the balance." :
+        "Comparison pending. There is no final result for this trade.";
 
   return (
     <div className={page.page}>
@@ -126,17 +125,29 @@ export default function TradeDetail({ id }: { id: string }) {
         {ENABLED && <button type="button" className={page.linkButton} onClick={() => setViewing(id)}>At decision · replay with result hidden →</button>}
       </header>
 
+      <section className={`${page.card} ${visual.questions}`} aria-label="In plain words">
+        <h2>What it saw</h2>
+        <p>{idea?.strategy ? methodName(idea.strategy) : "Method unknown"} · {row.side === "LONG" ? "A possible rise" : "A possible fall"}. Recorded price cutoff {when(row.info_cutoff)}.</p>
+        <h2>What it did</h2>
+        <p>{taken ? `It chose to enter. ${rule}` : `It skipped the idea because ${savedReason(row.reason)}.`}</p>
+        <h2>What happened</h2>
+        <p>{!taken ? "No position was opened. This idea changed no money." :
+          !row.position_status ? "The order record is missing." : tradeStory(row, n => mask(money(n)))}</p>
+        <h2>Would the alternative have helped?</h2>
+        <p>{alternative}</p>
+      </section>
+
       <section className={`${page.card} ${visual.detailHero}`} aria-label="Result">
         <div className={styles.hero}>
           <div>
             <span className={styles.heroLabel}>
-              {taken ? (closed ? ((row.net ?? 0) >= 0 ? "Closed gain" : "Closed loss") : outcomeLine(row)) : "Skipped idea"}
-              {taken ? ` · ${row.qty} contract${row.qty === 1 ? "" : "s"}` : ""}
+              {taken ? (closed ? (row.net == null ? "Result missing" : row.net > 0 ? "Closed gain" : row.net < 0 ? "Closed loss" : "Broke even") : outcomeLine(row)) : "Skipped idea"}
+              {taken && row.fill_ts ? ` · Filled ${row.qty} contract${row.qty === 1 ? "" : "s"}` : ""}
             </span>
             <b className={`${styles.heroValue} num ${shownResult === null || (!closed && row.stale) ? page.dim : shownResult > 0 ? page.good : shownResult < 0 ? page.bad : page.dim}`}>
               {shownResult !== null ? `${!closed && row.stale ? "~" : ""}${mask(money(shownResult))}` : taken ? row.position_status === "cancelled" ? "Not filled" : "Waiting" : "Not taken"}
             </b>
-            <span className={styles.heroSub}>{closed ? `${exitWords(row.exit_reason)} · final result after costs` : open ? row.stale ? "Last estimate · stale price · after costs" : "Open estimate · after costs" : outcomeLine(row)}</span>
+            <span className={styles.heroSub}>{closed ? `${exitWords(row.exit_reason)} · final result after costs` : open ? row.stale ? "Last estimate · stale price · after costs" : "Open estimate · after costs" : taken ? outcomeLine(row) : savedReason(row.reason)}</span>
           </div>
         </div>
         {idea && row.fill_price !== null && (open || closed) && <div className={visual.detailPrice}><PriceLadder stop={idea.stop} entry={row.fill_price} target={idea.target} marker={closed ? row.exit_price : row.mark} markerLabel={closed ? "Exit price" : "Last delayed price"} /></div>}
@@ -145,32 +156,13 @@ export default function TradeDetail({ id }: { id: string }) {
         </p>
       </section>
 
-      <section className={page.card} aria-label="In plain words">
-        <h2 className={page.cardTitle}>In plain words</h2>
-        {note ? (
-          <>
-            <p className={styles.reason}>{note.text}</p>
-            <AiByline model={note.model} />
-          </>
-        ) : (
-          <p className={styles.reason}>{tradeStory(row, (n) => mask(money(n)))}</p>
-        )}
-      </section>
-
-      {ai.ownerStatus === "ready" && (
-        <section className={page.card} aria-label="AI second opinion">
-          <h2 className={page.cardTitle}>AI second opinion</h2>
-          <AiOpinion decisionKey={row.decision_key} botAction={row.action} />
-        </section>
-      )}
-
       <section className={`${page.card} ${styles.card}`} aria-label="What happened">
-        <h2 className={page.cardTitle}>What happened</h2>
+        <h2 className={page.cardTitle}>Times and costs</h2>
         {taken ? (
           <><ol className={visual.journey}>
             <li><span className={visual.journeyIcon}><WidgetIcon name="learn" /></span><div className={visual.journeyText}><b>{row.execution_clock === "delayed_market" ? "Simulated decision" : "Decided"}</b><small>{when(row.decided_at)}</small>{row.observed_at && <><span>Idea received</span><small>{when(row.observed_at)}</small></>}</div></li>
             <li><span className={visual.journeyIcon}><WidgetIcon name={row.fill_ts ? "check" : "clock"} /></span><div className={visual.journeyText}><b>{row.fill_ts ? `Filled · ${px(row.fill_price)}` : row.position_status === "cancelled" ? "Not filled" : "Waiting for a price"}</b><small>{row.fill_ts ? when(row.fill_ts) : row.position_status === "cancelled" ? cancelWords(row.cancel_reason) : "No fill recorded yet"}</small></div></li>
-            {row.fill_ts && <li><span className={visual.journeyIcon}><WidgetIcon name={closed ? "check" : "activity"} /></span><div className={visual.journeyText}><b>{closed ? `${exitWords(row.exit_reason)} · ${px(row.exit_price)}` : "Open now"}</b><small>{closed ? when(row.exit_ts) : "The bot is managing the stop and target"}</small></div></li>}
+            {row.fill_ts && <li><span className={visual.journeyIcon}><WidgetIcon name={closed ? "check" : "activity"} /></span><div className={visual.journeyText}><b>{closed ? `${exitWords(row.exit_reason)} · ${px(row.exit_price)}` : "Open now"}</b><small>{closed ? when(row.exit_ts) : "Open at the last update"}</small></div></li>}
           </ol><dl className={styles.facts}>
             {closed && (
               <>
@@ -183,7 +175,7 @@ export default function TradeDetail({ id }: { id: string }) {
                 <dt>
                   <Term k="slippage">Slippage</Term>
                 </dt>
-                <dd>{mask(money(-slipDollars))} (already in the prices)</dd>
+                <dd>{slipDollars === null ? "Unknown" : mask(money(-slipDollars))} (already in the prices)</dd>
                 <dt>Net</dt>
                 <dd>{row.net === null ? "—" : mask(money(row.net))}</dd>
               </>
@@ -199,7 +191,7 @@ export default function TradeDetail({ id }: { id: string }) {
             )}
           </dl></>
         ) : (
-          <><p className={styles.reason}>{skipWords(row.reason, row.idea?.decisionEvidence?.limits)}.</p>
+          <><p className={styles.reason}>{savedReason(row.reason)}.</p>
           <ul>{decisionExplanation(row, n => mask(money(n, false))).map(line => <li key={line}>{line}</li>)}</ul>
           <dl className={styles.facts}><dt>Simulated decision</dt><dd>{when(row.decided_at)}</dd><dt>Idea received</dt><dd>{when(row.observed_at ?? row.seen_at)}</dd><dt>Recorded</dt><dd>{when(row.recorded_at ?? null)}</dd></dl></>
         )}
@@ -233,9 +225,7 @@ export default function TradeDetail({ id }: { id: string }) {
           <dd>{px(row.ref_price)}</dd>
           <dt>Rule</dt>
           <dd>
-            {row.threshold === null
-              ? "Take every eligible idea (frozen control)."
-              : `Take when the model's odds ≥ ${(row.threshold * 100).toFixed(0)}%. It gave ${row.p_win === null ? "—" : `${(row.p_win * 100).toFixed(0)}%`}.`}
+            {rule}
           </dd>
           {taken && (
             <>
@@ -246,7 +236,7 @@ export default function TradeDetail({ id }: { id: string }) {
         </dl>
         <ShowNumbers label="Values saved at decision time">
           <dl className={styles.facts}>
-            {Object.entries(row.features ?? {}).map(([k, v]) => (
+            {!privacy && Object.entries(row.features ?? {}).map(([k, v]) => (
               <span key={k} style={{ display: "contents" }}>
                 <dt>{k}</dt>
                 <dd>{v === null ? "—" : typeof v === "number" ? v.toFixed(3) : String(v)}</dd>
@@ -258,8 +248,8 @@ export default function TradeDetail({ id }: { id: string }) {
             <dd>{row.snapshot_hash.slice(0, 16)}…</dd>
             <dt>Model</dt>
             <dd>{row.model_version_id}</dd>
-            <dt>Decision key</dt>
-            <dd>{row.decision_key}</dd>
+            <dt>Version</dt>
+            <dd>{versionName(row.model_version_id)}</dd>
           </dl>
         </ShowNumbers>
       </section>
@@ -268,11 +258,10 @@ export default function TradeDetail({ id }: { id: string }) {
       <section className={`${page.card} ${styles.card}`} aria-label="What was learned">
         <h2 className={page.cardTitle}>What was learned</h2>
         <p className={styles.reason}>
-          One result is not a pattern, and a loss is not automatically a mistake. The bot learns from many finished ideas at once,
-          including the ones it skipped, so it cannot learn only from its winners. {learningOutcomeWords(row)}
+          A disciplined trade can still lose. The learner checks eligible outcomes together, including skipped ideas. {learningOutcomeWords(row)}
         </p>
         {shadowNet !== null && (
-          <p className={page.note}>For learning, every idea is also scored as one contract: {mask(money(shadowNet))} after costs. That score is kept apart from the account.</p>
+          <p className={page.note}>Hypothetical result for {row.shadow_qty} contract{row.shadow_qty === 1 ? "" : "s"} · {mask(money(shadowNet))} after costs. That score is kept apart from the account.</p>
         )}
         {shadowNet !== null && row.shadow_ambiguous && <p className={page.warning}>One practice price bar touched both the stop and target, so the stop was assumed.</p>}
         <Link href="/brain" className={page.linkButton}>

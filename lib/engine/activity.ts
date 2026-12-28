@@ -41,8 +41,8 @@ export const SOURCE_STATE_WORDS: Record<SourceActivity["state"], string> = {
   "outside-entry-hours": "Prices checked outside entry hours",
   "data-unavailable": "Required price data is missing",
   "data-stale": "Price data is too old for new entries",
-  "source-paused": "Source methods paused; no eligible ideas",
-  "no-eligible-ideas": "Check completed; no eligible ideas",
-  "ideas-available": "Eligible ideas available to publish",
+  "source-paused": "Source loss guards active. See learner decisions separately.",
+  "no-eligible-ideas": "No new unpaused idea recorded by the source",
+  "ideas-available": "Source ideas recorded for possible publication",
   "component-error": "Check completed with a component problem",
 };

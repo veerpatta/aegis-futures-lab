@@ -52,7 +52,7 @@ export class PgJudgeStore implements JudgeStore {
   constructor(private readonly db: Db, private readonly nowMs: () => number = Date.now) {}
 
   async studies(): Promise<JudgeStudyRow[]> {
-    const { rows } = await this.db.query(`SELECT id, status, extract(epoch FROM started_at)::float8 AS started, config_hash FROM public.ai_judge_studies ORDER BY id`);
+    const { rows } = await this.db.query(`SELECT id, status, extract(epoch FROM started_at)::float8 AS started, config_hash FROM public.ai_judge_studies WHERE model = config->>'model' AND prompt_version = config->>'promptVersion' AND feature_version = config->>'featureVersion' ORDER BY id`);
     return rows.flatMap((r) =>
       typeof r.id === "string" && (r.status === "active" || r.status === "waiting-for-model") && typeof r.config_hash === "string"
         ? [{ id: r.id, status: r.status, startedAt: seconds(r.started), configHash: r.config_hash }] : []);
@@ -144,9 +144,13 @@ export class PgJudgeStore implements JudgeStore {
       `SELECT c.decision_key, c.payload->'verdict'->>'decision' AS decision, d.session_key,
          extract(epoch FROM d.created_at)::float8 AS created, o.outcome_status, o.net, o.standalone_qty
        FROM public.ai_judge_calls c
-       JOIN public.experiment_decisions d ON d.decision_key = c.decision_key
+       JOIN public.ai_judge_studies s ON s.id = c.study_id AND c.payload->>'model' = s.model
+         AND c.payload->>'promptVersion' = s.prompt_version AND c.payload->>'featureVersion' = s.feature_version
+       JOIN public.experiment_decisions d ON d.decision_key = c.decision_key AND d.created_at >= s.started_at
+         AND c.created_at BETWEEN d.created_at AND d.created_at + make_interval(secs => $2)
+         AND c.occurred_at BETWEEN d.created_at AND d.created_at + make_interval(secs => $2)
        LEFT JOIN public.experiment_outcomes o ON o.decision_key = c.decision_key
-       WHERE c.study_id = $1 AND c.kind = 'decision'`, [studyId]);
+       WHERE c.study_id = $1 AND c.kind = 'decision'`, [studyId, studyConfig(studyId)?.rules.freshnessSeconds ?? 0]);
     return sortForLooks(rows.flatMap((r) => {
       const created = seconds(r.created);
       if (typeof r.decision_key !== "string" || created === null || (r.decision !== "take" && r.decision !== "skip")) return [];
@@ -196,7 +200,7 @@ export async function lastProbe(db: Db, studyId: string): Promise<{ at: string; 
     read from the stored looks, never recomputed here. */
 export async function readScoreboard(db: Db, nowMs: number = Date.now()): Promise<ScoreboardStudy[]> {
   const store = new PgJudgeStore(db, () => nowMs);
-  const studies = await db.query(`SELECT id, status, started_at, config_hash FROM public.ai_judge_studies ORDER BY id`);
+  const studies = await db.query(`SELECT id, status, started_at, config_hash FROM public.ai_judge_studies WHERE model = config->>'model' AND prompt_version = config->>'promptVersion' AND feature_version = config->>'featureVersion' ORDER BY id`);
   const order = new Map(JUDGE_STUDIES.map((s, i) => [s.id, i]));
   const out: ScoreboardStudy[] = [];
   for (const s of [...studies.rows].sort((a, b) => (order.get(String(a.id)) ?? 99) - (order.get(String(b.id)) ?? 99))) {

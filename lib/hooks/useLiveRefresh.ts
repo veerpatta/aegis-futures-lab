@@ -36,15 +36,17 @@ export function useLiveRefresh(refresh: () => void, intervalMs = 60_000): void {
     const wake = () => {
       if (visible() && Date.now() - last > WAKE_AFTER_MS) run();
     };
+    // A lost connection invalidates a recent read even after a short outage.
+    const reconnect = () => { if (visible()) run(); else last = 0; };
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("focus", wake);
-    window.addEventListener("online", wake);
+    window.addEventListener("online", reconnect);
     window.addEventListener(REFRESH_EVENT, run);
     return () => {
       clearInterval(tick);
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("focus", wake);
-      window.removeEventListener("online", wake);
+      window.removeEventListener("online", reconnect);
       window.removeEventListener(REFRESH_EVENT, run);
     };
   }, [intervalMs]);

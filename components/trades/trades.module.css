@@ -17,3 +17,8 @@
 .journeyText span { color: var(--text-dim); font-size: 12px; }
 .journeyText small { color: var(--text-dim); font-size: 11px; }
 @media (max-width: 359px) { .balanceRow { grid-template-columns: minmax(0, 1fr) 64px; } }
+
+.questions h2 { font-size: 16px; font-weight: 600; margin: 0; }
+.questions p { color: var(--text-dim); font-size: 14px; line-height: 1.55; margin: 0; }
+.questions p + h2 { padding-top: var(--space-2); border-top: 1px solid var(--border); }
+.questions { overflow-wrap: anywhere; min-width: 0; }

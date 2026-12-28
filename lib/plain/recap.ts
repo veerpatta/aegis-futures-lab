@@ -1,10 +1,6 @@
 /* Today's story in the app's own words.
 
-   Today's "In plain words" card shows the AI's daily note to the signed-in
-   owner when one passed its number check (lib/ai-coach). Everyone else, and
-   the owner whenever no such note exists, reads these sentences, built only
-   from the virtual account's own record. Nothing here guesses at a cause.
-   Pure; pinned by tests/plain-recap.test.ts. */
+   The daily recap uses the saved figures for every viewer. Pure; pinned by tests/plain-recap.test.ts. */
 
 import type { ExpOverview, ExpTradeRow } from "@/lib/experiment/view";
 import { tradingDayKey } from "@/lib/time/ny";

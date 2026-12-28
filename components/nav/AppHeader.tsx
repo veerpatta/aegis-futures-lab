@@ -16,7 +16,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import {usePaper} from "@/components/providers/PaperProvider";
 import {freshTraining} from "@/lib/paper/overview";
-import { useExperiment } from "@/components/providers/ExperimentProvider";
+import { usePaperStatus } from "@/components/providers/PaperStatusProvider";
 import { usePrivacy } from "@/components/providers/PrivacyProvider";
 import { useBotHealth } from "@/components/providers/BotHealthProvider";
 import { useZone } from "@/components/providers/ZoneProvider";
@@ -26,13 +26,13 @@ import styles from "./AppHeader.module.css";
 
 export default function AppHeader() {
   const { privacy, toggle } = usePrivacy();
-  const { alerts:engineAlerts, asleep } = useBotHealth();
+  const { alerts:engineAlerts } = useBotHealth();
   const paper=usePaper();
-  const learner = useExperiment();
-  const alerts = [...engineAlerts,
-    ...(learner.failed ? [{ id: "virtual-read", tone: "warn" as const, text: "Virtual account information could not refresh. Showing the previous update." }] : []),
-    ...(learner.data?.last_runs.tick?.status === "error" ? [{ id: "virtual-tick", tone: "bad" as const, text: "The virtual account's last check failed. The next check retries from where it stopped." }] : []),
-    ...(["paused", "locked"].includes(learner.data?.experiment.status ?? "") ? [{ id: "virtual-paused", tone: "warn" as const, text: learner.data?.experiment.status_reason ?? "Virtual trading is paused. Open Learn for the reason." }] : []),
+  const status = usePaperStatus();
+  const alerts = [
+    ...(["unknown", "waiting", "missing", "failure", "stale", "partial", "lock", "fault", "incident", "offline", "watch"].includes(status.key)
+      ? [{ id: "account", tone: "warn" as const, text: status.detail }] : []),
+    ...engineAlerts,
     ...(!paper.loading && !freshTraining(paper.data?.learning ?? null) ? [{ id: "training-stale", tone: "warn" as const, text: "Research training needs attention. Open Method research for the last completed run." }] : []),
     ...(paper.errors.length ? [{ id: "research-read", tone: "warn" as const, text: "Method research could not refresh. Its displayed results may be old." }] : []),
   ];
@@ -59,7 +59,7 @@ export default function AppHeader() {
   return (
     <>
       <header className={styles.bar}>
-        <Link href="/" className={styles.brand} aria-label="Aegis home">
+        <Link href="/" className={styles.brand} title="Aegis home">
           <span className={styles.mark} aria-hidden>
             ◆
           </span>
@@ -97,11 +97,7 @@ export default function AppHeader() {
             type="button"
             className={`${styles.iconBtn} press`}
             onClick={() => setBellOpen(true)}
-            aria-label={
-              alerts.length === 0
-                ? "Bot alerts — nothing to report"
-                : `Bot alerts — ${alerts.length} to review`
-            }
+            aria-label={`Bot alerts — ${status.title}${alerts.length ? ` · ${alerts.length} to review` : ""}`}
           >
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden>
               <path d="M18 9a6 6 0 1 0-12 0c0 5-2 6.5-2 6.5h16S18 14 18 9Z" />
@@ -121,13 +117,10 @@ export default function AppHeader() {
           <b className={styles.sheetTitle}>Bot alerts</b>
           <SheetClose onClose={() => setBellOpen(false)} />
         </div>
-        {alerts.length === 0 ? (
-          <p className={styles.sheetEmpty}>
-            {asleep
-              ? "Nothing to report — the bot is off the clock until the next session, and no stream is paused."
-              : "Nothing to report — the bot is checking in on time and no stream is paused."}
-          </p>
-        ) : (
+        <p className={styles.sheetEmpty} role="status">
+          <strong>{status.title}</strong>{alerts[0]?.id !== "account" && <> · {status.detail}</>}
+        </p>
+        {alerts.length > 0 && (
           <ul className={styles.alertList}>
             {alerts.map((a) => (
               <li key={a.id} className={styles.alert}>

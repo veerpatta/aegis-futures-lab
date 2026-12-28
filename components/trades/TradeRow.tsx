@@ -2,13 +2,12 @@
 
 /* One bot decision as a single tappable row: the market, what the bot did in
    plain words, the method and the time, then the result. The full story (the
-   price ladder, the timeline, the costs, the AI's second opinion) is one tap
+   price ladder, the timeline, the costs) is one tap
    away on /trades/[id]. */
 
 import Link from "next/link";
 import { usePrivacy } from "@/components/providers/PrivacyProvider";
 import { useZone } from "@/components/providers/ZoneProvider";
-import { AiOpinion } from "@/components/ai/AiViews";
 import type { ExpTradeRow } from "@/lib/experiment/view";
 import { cancelWords, exitWords, skipWords } from "@/lib/plain/experiment";
 import { marketName } from "@/lib/plain/idea";
@@ -63,7 +62,7 @@ export function TradeRow({ row }: { row: ExpTradeRow }) {
       <span className={s.side}>
         <b className={`num ${tone}`}>{value === null ? empty : `${estimate ? "~" : ""}${mask(money(value))}`}</b>
         <small>
-          {status} <AiOpinion decisionKey={row.decision_key} botAction={row.action} compact />
+          {status}
         </small>
       </span>
     </Link>

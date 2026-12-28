@@ -5,8 +5,9 @@ import { useExperiment } from "@/components/providers/ExperimentProvider";
 import { useZone } from "@/components/providers/ZoneProvider";
 import { useNowSec } from "@/components/signals/useSignalFeed";
 import { ProgressRing, WidgetIcon } from "@/components/widgets/TradingWidgets";
-import { botActivity, checkedLearningExamples, learningMilestone, nextLearningCheck } from "@/lib/plain/companion";
-import { nextTickSec, type ExpLearning } from "@/lib/experiment/view";
+import { usePaperStatus } from "@/components/providers/PaperStatusProvider";
+import { checkedLearningExamples, learningMilestone, nextLearningCheck } from "@/lib/plain/companion";
+import { type ExpLearning } from "@/lib/experiment/view";
 import type { LearningAudit } from "@/lib/experiment/learning-audit";
 import { PREREG } from "@/lib/experiment/prereg";
 import { stampIn } from "@/lib/time/zones";
@@ -30,7 +31,7 @@ export default function BotCompanion({ data, failed, part = "all" }: { data: Exp
     document.addEventListener("visibilitychange", update);
     return () => { observer.disconnect(); document.removeEventListener("visibilitychange", update); };
   }, []);
-  const activity = botActivity(exp.data, now, exp.online, exp.failed || failed);
+  const activity = usePaperStatus();
   const g = { ...PREREG.gates, ...data?.prereg?.gates };
   const checked = checkedLearningExamples(data, exp.data);
   const examples = checked?.count;
@@ -41,8 +42,8 @@ export default function BotCompanion({ data, failed, part = "all" }: { data: Exp
   const audited = runs.find(([key, run]) => key !== "tick" && !!run?.counts?.learning);
   const audit = audited?.[1]?.counts.learning as LearningAudit | undefined;
   const when = (iso: string | null | undefined) => iso ? stampIn(Date.parse(iso) / 1000, zone) : "Not recorded yet";
-  const nextTick = now ? nextTickSec(now) : null;
-  const moving = activity.moving && visible && !paused;
+  const nextTick = activity.next;
+  const moving = !failed && activity.moving && visible && !paused;
   const jobNames: Record<string, string> = { tick: "Market check", learn: "Learning notebook", review: "Model review" };
   const jobStatus: Record<string, string> = { ok: "Finished", running: "Started", error: "Needs attention", skipped: "Deferred", partial: "Partly finished" };
 
@@ -70,11 +71,11 @@ export default function BotCompanion({ data, failed, part = "all" }: { data: Exp
         <button className={s.motion} type="button" aria-pressed={paused} aria-label={paused ? "Resume bot animation" : "Pause bot animation"} onClick={() => setPaused(v => !v)}>{paused ? "▶" : "Ⅱ"}</button>
       </div>
       <div className={s.activityCopy} aria-live="polite"><h2>{activity.title}</h2><p>{activity.detail}</p></div>
-      <div className={s.checkTime}><WidgetIcon name="clock" /><span>Last successful check <b>{when(exp.data?.account?.last_ok_tick_at)}</b></span></div>
+      <div className={s.checkTime}><WidgetIcon name="clock" /><span>Last learner update <b>{when(exp.data?.account?.last_ok_tick_at)}</b></span></div>
     </section>}
 
     {showProgress && <section className={s.card} aria-label="Learning progress">
-      <div className={s.sectionTitle}><h2>My learning notebook</h2><span className={s.badge}>Evidence, not a score</span></div>
+      <div className={s.sectionTitle}><h2>My learning notebook</h2><span className={s.badge}>Example count</span></div>
       <div className={s.progressHero}>
         {examples === undefined ? <div className={s.placeholder}>—</div> : <ProgressRing value={Math.min(examples, g.minTrainRows)} of={g.minTrainRows} label="usable examples needed to start training" />}
         <div><b>{examples === undefined ? "Awaiting an example check" : `${examples} usable examples`}</b><p>Taken and skipped ideas with a finished, usable result.</p>{checked && <small className={s.honesty}>Checked {when(checked.at)}</small>}</div>
@@ -83,7 +84,7 @@ export default function BotCompanion({ data, failed, part = "all" }: { data: Exp
       <div className={s.stats}>
         <div><b>{data ? versions.length : "—"}</b><span>Versions trained</span></div>
         <div><b>{data ? improvements : "—"}</b><span>Changes adopted</span></div>
-        <div><b>{data?.progress?.closed_prospective ?? "—"}</b><span>Fresh results</span></div>
+        <div><b>{data?.progress?.closed_prospective ?? "—"}</b><span>Timely outcomes (run)</span></div>
       </div>
       <p className={s.honesty}>Delayed replay can help train a version. It cannot supply the fresh proof needed to adopt it.</p>
       <details className={s.details}><summary>The path to a better bot <span>+</span></summary>
@@ -92,9 +93,10 @@ export default function BotCompanion({ data, failed, part = "all" }: { data: Exp
     </section>}
 
     {showProgress && <section className={s.card} aria-label="Automatic learning schedule">
-      <div className={s.sectionTitle}><h2>Working on its own</h2><WidgetIcon name="clock" /></div>
-      <div className={s.schedule}><div><span>Market check</span><b>{nextTick ? stampIn(nextTick, zone) : "Checking schedule"}</b></div><div><span>Next notebook update</span><b>{now ? stampIn(nextLearningCheck(now, "learn"), zone) : "—"}</b></div><div><span>Next model review</span><b>{now ? stampIn(nextLearningCheck(now, "review"), zone) : "—"}</b></div></div>
-      <p className={s.honesty}>Expected times. Jobs may wait for data or free usage limits. You can close the app; the scheduled jobs continue.</p>
+      <div className={s.sectionTitle}><h2>Possible check times</h2><WidgetIcon name="clock" /></div>
+      <p className={s.honesty}>Times below are possible starts. Delivery and training are unconfirmed.</p>
+      <div className={s.schedule}><div><span>Market check</span><b>{nextTick ? stampIn(nextTick, zone) : "Unconfirmed"}</b></div><div><span>Notebook slot</span><b>{now ? stampIn(nextLearningCheck(now, "learn"), zone) : "—"}</b></div><div><span>Review slot</span><b>{now ? stampIn(nextLearningCheck(now, "review"), zone) : "—"}</b></div></div>
+      <p className={s.honesty}>A start request can fail before a job runs. Check the recorded finishes below.</p>
     </section>}
 
     {showActivity && <section className={s.card} aria-label="Recent bot activity">

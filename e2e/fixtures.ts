@@ -5,6 +5,10 @@ export { expect, type Page } from "@playwright/test";
 // session requests local too so an offline run actually reaches those rows.
 export const test = playwright.extend({
   page: async ({ page }, use) => {
+    // Later, more specific routes override these defaults. No fall-through
+    // to a live Data API, market service, private account, or model provider.
+    await page.route("https://*.neon.tech/**", r => r.fulfill({ json: [] }));
+    await page.route("**/api/**", r => r.fulfill({ status: 503, json: {} }));
     await page.route("https://*.neon.tech/**/auth/**", (r) =>
       new URL(r.request().url()).pathname.endsWith("/token/anonymous")
         ? r.fulfill({ json: { token: "offline-test-only", expires_at: 2_000_000_000 } })

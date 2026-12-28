@@ -7,7 +7,8 @@ const now = Date.parse("2026-10-08T14:00:00Z") / 1000;
 const overview = {
   experiment: { status: "active", mode: "live" },
   account: { last_ok_tick_at: new Date((now - 60) * 1000).toISOString(), open_risk: 0, stale_symbols: [] },
-  last_runs: { tick: { status: "ok", started_at: new Date((now - 60) * 1000).toISOString() } },
+  last_runs: { tick: { status: "ok", started_at: new Date((now - 60) * 1000).toISOString(), finished_at: new Date((now - 50) * 1000).toISOString(),
+    counts: { sourceSettlementSeconds: 1800, sourceAvailable: { MES: now - 900, MNQ: now - 900 } } } },
   open_positions: [], quota_level: "normal", today_reasons: {},
 } as unknown as ExpOverview;
 

@@ -1,27 +1,6 @@
-/* Free AI through NVIDIA's API catalog (OpenAI-compatible chat completions).
-
-   Why this exists: the owner has a free NVIDIA key (stored on Vercel) and asked
-   for Kimi. On 2026-11-06 the key reached NVIDIA, but Kimi K3.1 Pro was not on
-   the API yet (404, playground only) and Kimi K2.6 was "not found for account";
-   Nemotron 3 Ultra and Gemma 4 answered. So every caller names a CHAIN of
-   models: Kimi first, then the free models that work today. A model that
-   answers "not found" is skipped for six hours, so Kimi takes over by itself the
-   day NVIDIA switches it on, without a deploy.
-
-   DeepSeek V4.1 Flash (asked for on 2026-11-07) is listed too, but every
-   request then ended with "upstream request failed" (502) after about 30 s.
-   A failure that slow would eat most of a pass, so DeepSeek is on PROBATION:
-   it joins a chain only once the shared health record (lib/ai-free/health.ts)
-   shows it has answered, which its waiting second-opinion study checks every
-   six hours. Any model that keeps failing rests before it is asked again.
-
-   Zero cost: the endpoint is a free trial with rate limits and no billing
-   method. NVIDIA's trial terms allow evaluation, not production, and forbid
-   handing generated text to others, so callers keep AI words owner-only
-   (docs/AI-HELPER.md). AEGIS_FREE_AI=off switches every free AI call off.
-
-   Nothing here logs or returns the key, and errors carry fixed codes only:
-   a provider body can contain arbitrary text. */
+/* Private trial evaluation only. Hosted apps never invoke the provider, even
+   with a key or an old enable flag. Errors carry only fixed codes. */
+import { hostedApp } from "@/lib/ai-cost/hosting";
 
 export const NVIDIA_CHAT_URL = "https://integrate.api.nvidia.com/v1/chat/completions";
 export const FREE_AI_SWITCH = "AEGIS_FREE_AI";
@@ -51,13 +30,18 @@ export const DEFAULT_MAX_TOKENS = 1500;
 type Env = Record<string, string | undefined>;
 
 export function freeAiEnabled(env: Env = process.env): boolean {
-  return (env[FREE_AI_SWITCH] ?? "").trim().toLowerCase() !== "off";
+  return !hostedApp(env) && env.AEGIS_PRIVATE_EVALUATION === "true"
+    && (env[FREE_AI_SWITCH] ?? "").trim().toLowerCase() !== "off";
 }
 
-/** The key and the NAME of the variable that holds it. The value is for the
-    request header only; report the name, never the value. */
+/** Only the signed-in owner's aggregate can show whether a key is stored. */
+export const trialConfigured = (env: Env = process.env) => storedKey(env) !== null;
+
 export function findFreeAiKey(env: Env = process.env): { key: string; name: string } | null {
-  if (!freeAiEnabled(env)) return null;
+  return freeAiEnabled(env) ? storedKey(env) : null;
+}
+
+function storedKey(env: Env): { key: string; name: string } | null {
   for (const name of KEY_NAMES) {
     const value = env[name]?.trim();
     if (value) return { key: value, name };
@@ -98,12 +82,8 @@ export class FreeAiError extends Error {
   }
 }
 
-/* Per-instance memory of models that answered "not found". A serverless
-   instance is short-lived, so at worst a cold instance re-asks once: a 404
-   costs about 0.2 s and no quota. Memories are scoped: the coach, research and
-   availability probe share the six-hour "chain" memory; the single-model
-   second opinion keeps its own, at most 15 minutes, so a coach 404 can never
-   silence a study for hours. */
+// Per-instance cooldowns supplement the shared database health record.
+let rateLimitedUntil = 0;
 const unavailableUntil = new Map<string, number>();
 const memKey = (scope: string, model: string) => `${scope}\u0001${model}`;
 export function markUnavailable(model: string, now: number, ms: number = NOT_FOUND_BACKOFF_MS, scope = "chain"): void {
@@ -121,6 +101,7 @@ export function isUnavailable(model: string, now: number, scope = "chain"): bool
 }
 /** Tests only. */
 export function resetAvailability(): void {
+  rateLimitedUntil = 0;
   unavailableUntil.clear();
   lastAnsweredModel = null;
 }
@@ -210,12 +191,12 @@ export interface ChatRequest {
   deadline?: number;
   /** Ask this chain instead of the configured one. */
   models?: readonly string[];
+  /** A registered study must receive only this model, confirmed in the answer. */
+  registeredModel?: string;
   /** Which "not found" memory to use and for how long (default: the shared
       six-hour chain memory). */
   memory?: { scope: string; ms: number };
-  /** This call IS the availability check (a waiting study's probe): ask every
-      listed model even if a memory or the health record says it is resting.
-      Its outcome is still recorded. */
+  /** A claimed recovery may clear probation only after the cooldown. */
   healthCheck?: boolean;
 }
 /** No attempt starts with less time than this before the deadline. */
@@ -229,6 +210,7 @@ export interface ChatAttempt {
   outcome: "ok" | "skipped" | FreeAiErrorCode;
   status: number | null;
   ms: number;
+  retryUntil?: number;
 }
 export interface ChatResult {
   model: string;
@@ -242,6 +224,7 @@ export interface ModelHealth {
   /** False while the model rests after failures in a row, and for a model on
       probation until it has answered once. */
   usable(model: string, now: number): boolean;
+  recoveryDue?(model: string, now: number): boolean;
   /** Called after every attempt that reached the provider. Best effort. */
   record(attempt: ChatAttempt, now: number): void | Promise<void>;
 }
@@ -249,19 +232,18 @@ export interface FreeAiDeps {
   fetch?: typeof fetch;
   env?: Env;
   now?: () => number;
-  /** Without it, every model is asked except those on probation. */
+  /** Missing or unreadable health blocks every evaluation attempt. */
   health?: ModelHealth;
 }
 
 /** May this model be asked now? Memories first, then the health record. */
 function resting(model: string, now: number, scope: string, req: ChatRequest, health: ModelHealth | undefined): boolean {
-  if (req.healthCheck) return false;
-  if (isUnavailable(model, now, scope)) return true;
-  if (!health) return PROBATION_MODELS.has(model);
+  if (isUnavailable(model, now, scope) || now < rateLimitedUntil) return true;
+  if (!health) return true;
   try {
-    return !health.usable(model, now);
+    return (req.healthCheck ? health.recoveryDue?.(model, now) : health.usable(model, now)) !== true;
   } catch {
-    return PROBATION_MODELS.has(model);
+    return true;
   }
 }
 
@@ -291,7 +273,7 @@ const usageOf = (u: Usage): ChatUsage | null =>
 
 /** Read an OpenAI-style server-sent event stream: the answer is the sum of
     `delta.content`; `delta.reasoning_content` / `delta.reasoning` are ignored. */
-async function readStream(body: ReadableStream<Uint8Array>, model: string): Promise<{ text: string; usage: ChatUsage | null }> {
+async function readStream(body: ReadableStream<Uint8Array>, model: string, strict: boolean): Promise<{ text: string; usage: ChatUsage | null }> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "", text = "";
@@ -301,11 +283,15 @@ async function readStream(body: ReadableStream<Uint8Array>, model: string): Prom
     const data = line.slice(5).trim();
     if (data === "[DONE]") return true;
     try {
-      const event = JSON.parse(data) as { choices?: { delta?: { content?: unknown } }[]; usage?: Usage };
+      const event = JSON.parse(data) as { model?: unknown; choices?: { delta?: { content?: unknown } }[]; usage?: Usage };
       const piece = event.choices?.[0]?.delta?.content;
+      if (strict && (event.model !== undefined || (typeof piece === "string" && piece.length > 0)) && event.model !== model)
+        throw new FreeAiError("bad-response", null, model);
       if (typeof piece === "string") text += piece;
       usage = usageOf(event.usage) ?? usage;
-    } catch {
+    } catch (err) {
+      if (err instanceof FreeAiError) throw err;
+      if (strict && data) throw new FreeAiError("bad-response", null, model);
       /* a keep-alive or a malformed line carries no answer */
     }
     return false;
@@ -322,13 +308,16 @@ async function readStream(body: ReadableStream<Uint8Array>, model: string): Prom
     }
     take(buffer.trim());
   } catch (err) {
+    await reader.cancel().catch(() => {});
+    if (err instanceof FreeAiError) throw err;
     const name = err instanceof Error ? err.name : "";
     throw new FreeAiError(name === "TimeoutError" || name === "AbortError" ? "timeout" : "network", null, model);
   }
   return { text, usage };
 }
 
-export async function callModel(model: string, key: string, req: ChatRequest, deps: FreeAiDeps = {}): Promise<{ text: string; usage: ChatUsage | null }> {
+async function callModel(model: string, key: string, req: ChatRequest, deps: FreeAiDeps = {}): Promise<{ text: string; usage: ChatUsage | null }> {
+  if (hostedApp() || !freeAiEnabled(deps.env ?? process.env)) throw new FreeAiError("disabled");
   const transport = deps.fetch ?? fetch;
   let res: Response;
   try {
@@ -360,12 +349,20 @@ export async function callModel(model: string, key: string, req: ChatRequest, de
     // like "not found"; 401 means the key itself is refused.
     if (s === 404 || s === 410 || s === 403) throw new FreeAiError("not-found", s, model);
     if (s === 401) throw new FreeAiError("unauthorized", s, model);
-    if (s === 429) throw new FreeAiError("rate-limited", s, model);
+    if (s === 429) {
+      // A throttle applies to the evaluation credential. Never step through the chain.
+      const now = (deps.now ?? Date.now)();
+      const retry = res.headers.get("retry-after")?.trim() ?? "";
+      const until = /^\d+$/.test(retry) ? now + Number(retry) * 1000 : Date.parse(retry);
+      rateLimitedUntil = Math.max(rateLimitedUntil, now + 900_000, Number.isFinite(until) ? until : 0);
+      throw new FreeAiError("rate-limited", s, model);
+    }
     if (s === 400 || s === 422) throw new FreeAiError("bad-request", s, model);
     throw new FreeAiError("busy", s, model);
   }
+  const strict = req.registeredModel !== undefined || req.healthCheck === true;
   if ((res.headers.get("content-type") ?? "").includes("text/event-stream") && res.body) {
-    const streamed = await readStream(res.body, model);
+    const streamed = await readStream(res.body, model, strict);
     const text = stripThinking(streamed.text);
     if (!text) throw new FreeAiError("empty", res.status, model);
     return { text, usage: streamed.usage };
@@ -377,6 +374,7 @@ export async function callModel(model: string, key: string, req: ChatRequest, de
   } catch {
     throw new FreeAiError("bad-response", res.status, model);
   }
+  if (strict && (body as { model?: unknown } | null)?.model !== model) throw new FreeAiError("bad-response", res.status, model);
   const choice = (body as { choices?: { message?: { content?: unknown } }[] })?.choices?.[0];
   const content = choice?.message?.content;
   const text = typeof content === "string" ? stripThinking(content) : "";
@@ -385,21 +383,21 @@ export async function callModel(model: string, key: string, req: ChatRequest, de
 }
 
 /** Ask the chain in order and return the first usable answer.
-    - resting (a memory or the health record says so, or a model on probation
-      with no health record): skip it, unless this call is a health check;
-    - not found/gone: skip that model (six hours by default), try the next;
-    - busy, rate-limited, timeout, empty or a rejected request: try the next;
-    - unauthorized: stop (the key itself is refused);
+    - skip resting models, including recovery attempts during cooldowns;
+    - missing, busy, timeout, empty or a rejected request: try the next;
+    - unauthorized or rate-limited: stop the entire chain;
     - the deadline: stop starting attempts with under 5 s left.
     When every model asked gave an empty answer the error is "empty": a real,
     unusable answer, which callers record as final instead of re-asking. */
 export async function chat(req: ChatRequest, deps: FreeAiDeps = {}): Promise<ChatResult> {
   const env = deps.env ?? process.env;
   const now = deps.now ?? Date.now;
-  if (!freeAiEnabled(env)) throw new FreeAiError("disabled");
+  if (hostedApp() || !freeAiEnabled(env)) throw new FreeAiError("disabled");
   const found = findFreeAiKey(env);
   if (!found) throw new FreeAiError("no-key");
   const models = req.models?.length ? [...req.models] : modelChain(env);
+  if (req.registeredModel !== undefined && (!isModelId(req.registeredModel) || models.length !== 1 || models[0] !== req.registeredModel))
+    throw new FreeAiError("bad-request");
   const scope = req.memory?.scope ?? "chain";
   const memoryMs = req.memory?.ms ?? NOT_FOUND_BACKOFF_MS;
   const attempts: ChatAttempt[] = [];
@@ -427,10 +425,11 @@ export async function chat(req: ChatRequest, deps: FreeAiDeps = {}): Promise<Cha
     } catch (err) {
       const e = err instanceof FreeAiError ? err : new FreeAiError("network", null, model);
       const attempt: ChatAttempt = { model, outcome: e.code, status: e.status, ms: now() - t0 };
+      if (e.code === "rate-limited") attempt.retryUntil = rateLimitedUntil;
       attempts.push(attempt);
       if (e.code === "not-found") markUnavailable(model, now(), memoryMs, scope);
       await noteHealth(deps.health, attempt, now());
-      if (e.code === "unauthorized") throw e;
+      if (e.code === "unauthorized" || e.code === "rate-limited") throw e;
     }
   }
   const asked = attempts.filter((a) => a.outcome !== "skipped" && a.outcome !== "deadline");

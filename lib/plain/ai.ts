@@ -93,12 +93,12 @@ export const AI_VERDICT_WORDS: Record<AiVerdict, { label: string; tone: AiTone; 
   inconclusive: {
     label: "No clear answer yet",
     tone: "amber",
-    detail: "Its picks were neither clearly better nor clearly worse than the alternatives. The study carries on.",
+    detail: "Its picks were neither clearly better nor clearly worse than the alternatives.",
   },
   pass: {
     label: "Passed its check",
     tone: "green",
-    detail: "Its picks beat taking every idea and random picks, after costs. You may choose to let it filter trades in a new campaign.",
+    detail: "Its picks beat taking every idea and random picks, after costs. This changes no trade.",
   },
   fail: {
     label: "Did worse",
@@ -242,8 +242,8 @@ export interface AiIdeaScore {
 
 export const IDEA_VERDICT_WORDS: Record<AiVerdict, { label: string; tone: AiTone; detail: string }> = {
   "too-early": { label: "Too early to tell", tone: "amber", detail: "It needs 60 finished trades made after it was proposed, over 15 trading days." },
-  inconclusive: { label: "No clear answer yet", tone: "amber", detail: "Skipping these ideas has not clearly helped or hurt. The test carries on." },
-  pass: { label: "Improved results", tone: "green", detail: "On fresh trades, skipping these ideas beat taking every idea and random skips, after costs. You may add it to a new campaign." },
+  inconclusive: { label: "No clear answer yet", tone: "amber", detail: "Skipping these ideas has not clearly helped or hurt." },
+  pass: { label: "Improved results", tone: "green", detail: "On fresh trades, skipping these ideas beat taking every idea and random skips, after costs. This changes no trade." },
   fail: { label: "Made results worse", tone: "red", detail: "On fresh trades it skipped more winners than losers, so it is dropped." },
 };
 

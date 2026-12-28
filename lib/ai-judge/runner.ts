@@ -109,9 +109,14 @@ export interface JudgeDeps {
   store: JudgeStore;
   chat: (req: ChatRequest) => Promise<ChatResult>;
   now: () => number;
-  /** False while a model rests (the shared health record). Absent: always true. */
+  /** Only the shared health record can permit an attempt. */
   available?: (model: string, now: number) => boolean;
+  recoveryDue?: (model: string, now: number) => boolean;
 }
+function permitted(check: JudgeDeps["available"], model: string, now: number): boolean {
+  try { return check?.(model, now) === true; } catch { return false; }
+}
+
 export interface JudgeReport {
   decided: number;
   invalid: number;
@@ -164,12 +169,12 @@ async function askStudy(study: JudgeStudyConfig, row: JudgeStudyRow, deps: Judge
     if (used >= CALLS_PER_STUDY || !canCall(budget, now)) return;
     // Checked before each claim: a slow failure on the first decision rests
     // the model for the rest of the pass.
-    if (deps.available && !deps.available(study.model, now)) {
+    if (!permitted(deps.available, study.model, now)) {
       if (!report.resting.includes(study.id)) report.resting.push(study.id);
       return;
     }
     // Re-check against the clock at the moment of asking.
-    if (Math.floor(now / 1000) - d.createdAt > window || d.attempts >= MAX_ATTEMPTS) continue;
+    if (now < d.createdAt * 1000 || Math.floor(now / 1000) - d.createdAt > window || d.attempts >= MAX_ATTEMPTS) continue;
     const attempt = d.attempts + 1;
     if (!(await deps.store.claim(study.id, d.decisionKey, attempt, now))) continue;
     const idea = judgeIdea(d);
@@ -186,7 +191,7 @@ async function askStudy(study: JudgeStudyConfig, row: JudgeStudyRow, deps: Judge
     let result: ChatResult | null = null;
     let failure: FreeAiError | null = null;
     try {
-      result = await deps.chat({ system: JUDGE_SYSTEM, user, models: [study.model], maxTokens: 1500, temperature: 0.2, timeoutMs: callTimeout(budget, deps.now()), deadline: budget.hardStop, memory: JUDGE_MEMORY });
+      result = await deps.chat({ system: JUDGE_SYSTEM, user, models: [study.model], registeredModel: study.model, maxTokens: 1500, temperature: 0.2, timeoutMs: callTimeout(budget, deps.now()), deadline: budget.hardStop, memory: JUDGE_MEMORY });
     } catch (err) {
       if (!(err instanceof FreeAiError)) throw err;
       failure = err;
@@ -195,6 +200,13 @@ async function askStudy(study: JudgeStudyConfig, row: JudgeStudyRow, deps: Judge
     // pass instead of being logged as a provider error.
     if (failure && failure.code !== "empty") {
       if (await deps.store.record(study.id, d.decisionKey, "error", attempt, deps.now(), { code: failure.code, status: failure.status, model: study.model })) report.errors++;
+      continue;
+    }
+    // A substitute or late response can never become a vote.
+    if (result && (result.model !== study.model || deps.now() < d.createdAt * 1000 ||
+      deps.now() > (d.createdAt + study.rules.freshnessSeconds) * 1000)) {
+      if (await deps.store.record(study.id, d.decisionKey, "error", attempt, deps.now(),
+        { code: result.model !== study.model ? "unexpected-model" : "late-answer", model: study.model })) report.errors++;
       continue;
     }
     const verdict = result ? parseJudgeVerdict(result.text) : null;
@@ -222,16 +234,18 @@ export function probeOutcome(err: FreeAiError): { outcome: string; status: numbe
 async function probeStudy(study: JudgeStudyConfig, deps: JudgeDeps, budget: RunBudget, report: JudgeReport) {
   const now = deps.now();
   if (!canCall(budget, now)) return;
+  if (!permitted(deps.recoveryDue ?? deps.available, study.model, now)) {
+    report.resting.push(study.id);
+    return;
+  }
   const window = Math.floor(now / MODEL_PROBE_INTERVAL_MS) * MODEL_PROBE_INTERVAL_MS;
   if (!(await deps.store.claimProbe(study.id, window, now))) return;
   budget.calls--;
   let outcome: { outcome: string; status?: number | null } = { outcome: "answered" };
   try {
-    // The probe IS the availability check: it asks even a model a memory or
-    // the health record says is resting, and its outcome is recorded in both
-    // (a "not found" still rests the model for the chain's six hours). Room for
-    // a reasoning model to think before its one word.
-    await deps.chat({ system: "Reply with the single word: ready", user: "Are you available?", models: [study.model], maxTokens: 512, timeoutMs: Math.min(PROBE_TIMEOUT_MS, callTimeout(budget, deps.now())), deadline: budget.hardStop, healthCheck: true });
+    // Recovery uses one claimed scheduled slot and the same call budget.
+    const reply = await deps.chat({ system: "Reply with the single word: ready", user: "Are you available?", models: [study.model], registeredModel: study.model, maxTokens: 512, timeoutMs: Math.min(PROBE_TIMEOUT_MS, callTimeout(budget, deps.now())), deadline: budget.hardStop, healthCheck: true });
+    if (reply.model !== study.model) outcome = { outcome: "unexpected-model" };
   } catch (err) {
     if (!(err instanceof FreeAiError)) throw err;
     outcome = probeOutcome(err);

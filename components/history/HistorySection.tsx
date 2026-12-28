@@ -28,7 +28,7 @@ import {
   EXCLUSION_WORDS, FINAL_VERDICT_WORDS, HIST_LEDE, HIST_NAME, STUDY_STATUS_WORDS, TRIAL_STATUS_WORDS,
   dayWords, finalExplainer, historyChecklist, historyHeadline, monthWords, nextGate, specLine,
 } from "@/lib/plain/history";
-import { CHECK_WORDS, VERSION_STATUS_WORDS, skipWords } from "@/lib/plain/experiment";
+import { CHECK_WORDS, VERSION_STATUS_WORDS, savedReason } from "@/lib/plain/experiment";
 import { PREREG } from "@/lib/experiment/prereg";
 import page from "@/components/ui/page.module.css";
 import exp from "@/components/experiment/experiment.module.css";
@@ -86,7 +86,7 @@ function PeriodFacts({ m, money }: { m: HistPeriodMetrics | null; money: (v: num
       <dd>
         {money(m.delta.est)} (likely {money(m.delta.lo)} to {money(m.delta.hi)})
       </dd>
-      <dt>Net per idea vs not trading ($0)</dt>
+      <dt>Net per idea vs doing nothing</dt>
       <dd>
         {money(m.expectancy.est)} (likely {money(m.expectancy.lo)} to {money(m.expectancy.hi)})
       </dd>
@@ -136,7 +136,7 @@ function PeriodFacts({ m, money }: { m: HistPeriodMetrics | null; money: (v: num
 }
 
 export default function HistorySection() {
-  const { mask } = usePrivacy();
+  const { mask, privacy } = usePrivacy();
   const learner = useExperiment();
   const [data, setData] = useState<HistOverview | null>(null);
   const [failed, setFailed] = useState(false);
@@ -213,7 +213,7 @@ export default function HistorySection() {
                     {MARK[c.state]}
                   </span>
                   <b>{c.label}</b>
-                  <small>{c.reason}</small>
+                  <small>{privacy ? "Details hidden" : c.reason}</small>
                 </li>
               ))}
             </ol>
@@ -271,7 +271,7 @@ export default function HistorySection() {
                       <ul className={exp.checks}>
                         {skipped.map(([r, n]) => (
                           <li key={r}>
-                            {skipWords(r)} — {int(n)}
+                            {savedReason(r)} — {int(n)}
                           </li>
                         ))}
                       </ul>
@@ -385,7 +385,7 @@ export default function HistorySection() {
                           <span className={`${page.chip} ${w?.tone === "bad" ? page.chip_red : w?.tone === "warn" ? page.chip_amber : page.chip_dim}`}>{w?.label ?? t.status}</span>
                         </div>
                         <p className={exp.reason}>{specLine(t.spec)}</p>
-                        {t.reason && <p className={page.note}>{t.reason}</p>}
+                        {!privacy && t.reason && <p className={page.note}>{t.reason}</p>}
                         <ShowNumbers label="Test periods and numbers">
                           <Folds folds={t.folds} />
                           {t.development && (
@@ -439,7 +439,7 @@ export default function HistorySection() {
                   </dd>
                   <dt>Running cost</dt>
                   <dd>
-                    $0 · {Math.round(((h.budget?.replayActiveMs ?? 0) / 60_000) * 10) / 10} of {h.budget_caps?.initialBatchActiveMinutes ?? 30} replay minutes used
+                    {mask("$0")} · {Math.round(((h.budget?.replayActiveMs ?? 0) / 60_000) * 10) / 10} of {h.budget_caps?.initialBatchActiveMinutes ?? 30} replay minutes used
                   </dd>
                 </dl>
                 {(h.permissions ?? []).some((p) => p.openQuestion) && (

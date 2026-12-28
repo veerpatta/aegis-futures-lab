@@ -1,0 +1,21 @@
+/* A column on a phone and no horizontally scrolling cards at high zoom. */
+.group, .line, .group p, .group li { min-width: 0; overflow-wrap: anywhere; }
+.group p, .line p, .line dl { margin: 0; }
+.line { display: grid; gap: 4px; }
+.line + .line { border-top: 1px solid var(--border); padding-top: var(--space-3); }
+.line, .group p, .group li { color: var(--text-dim); font-size: 14px; line-height: 1.5; }
+.line b, .group strong { color: var(--text); font-weight: 600; }
+.group summary { min-height: 40px; padding-block: 8px; color: var(--blue); cursor: pointer; font-size: 14px; }
+.group ul { margin: 0; padding-left: 20px; }
+.group dl, .line dl { display: grid; gap: var(--space-2); margin: 0; }
+.group dd, .line dd { margin: 0; }
+.group dt { font-weight: 600; color: var(--text); }
+.group table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.group table th, .group table td { padding: 9px 2px; text-align: end; vertical-align: bottom; overflow-wrap: anywhere; }
+.group table th { font-weight: 600; }
+.group tbody th { font-weight: 400; color: var(--text-dim); }
+.group tr + tr, .group tbody { border-top: 1px solid var(--border); }
+.group tr th:first-child { width: 34%; text-align: start; }
+.group th span { display: block; color: var(--text-dim); font-weight: 400; }
+.unknown { color: var(--amber); }
+@media (max-width: 310px) { .group table { font-size: 12px; } }

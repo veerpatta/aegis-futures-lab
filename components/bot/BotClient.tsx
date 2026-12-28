@@ -30,16 +30,16 @@ export default function BotClient() {
         <h1 className="pageTitle">Learn</h1>
         <p className={page.paperLine}>How the bot learns · Virtual money only · Delayed prices</p>
       </header>
+      <LearnSection />
       {ENABLED && (
         <Fold id="paper-lab" className={lab.fold} summary="Paper lab · Sessions, twin bot and Edge report">
           <PaperLab />
         </Fold>
       )}
-      <LearnSection />
       {ENABLED && <Fold id="session-test" summary="Session strength · did it help?">
         <Study />
       </Fold>}
-      <Fold id="ai-research" summary="Ask the AI about your bot · owner only">
+      <Fold id="ai-research" summary="Owner sign-in and stored AI checks">
         <AIResearch />
       </Fold>
       <Fold id="owner" summary="Owner controls · pause, resume or start a campaign">

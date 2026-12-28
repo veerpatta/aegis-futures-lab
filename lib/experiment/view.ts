@@ -162,7 +162,7 @@ export function sourceTiming(o: ExpOverview | null): { availableAt: number; sett
   const delay = counts?.sourceSettlementSeconds;
   if (!available || typeof delay !== "number" || !Number.isFinite(delay) || delay <= 0 ||
     typeof available.MES !== "number" || !Number.isFinite(available.MES) ||
-    typeof available.MNQ !== "number" || !Number.isFinite(available.MNQ)) return null;
+    typeof available.MNQ !== "number" || !Number.isFinite(available.MNQ) || Math.max(available.MES, available.MNQ) > Date.parse(o!.last_runs.tick?.finished_at ?? "") / 1000) return null;
   return { availableAt: Math.min(available.MES, available.MNQ), settlementMinutes: delay / 60 };
 }
 
@@ -180,19 +180,21 @@ export function nextTickSec(nowSec: number): number | null {
 
 export function freshnessState(o: ExpOverview | null, nowSec: number, online: boolean, failed: boolean): AxisState<FreshnessState> {
   if (!online) return { state: "offline", reason: "This phone is offline. Showing the last saved figures, read-only." };
-  if (!o || !o.account) return { state: "unavailable", reason: failed ? "The figures could not be read just now." : "Not set up yet." };
-  if (o.experiment.mode === "synthetic") return { state: "current", reason: "Synthetic test prices." };
-  if (o.account.stale_symbols?.length && inEntryWindow(nowSec))
-    return { state: "stale", reason: `No fresh prices for ${o.account.stale_symbols.join(" and ")}. New trades wait for data.` };
-  const last = sec(o.account.last_ok_tick_at);
-  if (last !== null && engineScheduled(nowSec) && nowSec - last > 45 * 60) return { state: "stale", reason: "The last check is more than 45 minutes old." };
-  if (last !== null && engineScheduled(nowSec) && nowSec - last > 20 * 60) return { state: "delayed", reason: "The last check is a little late." };
+  if (failed || !o || !o.account) return { state: "unavailable", reason: failed ? "The figures could not be read just now." : "Not set up yet." };
+  if (o.experiment.mode === "synthetic") return { state: "unavailable", reason: "Synthetic test prices." };
+  const last = sec(o.account.last_ok_tick_at), source = sourceTiming(o);
+  if (last === null || !Number.isFinite(last) || last > nowSec || !source || source.availableAt > nowSec || o.last_runs.tick?.status !== "ok")
+    return { state: "unavailable", reason: "A completed check of both markets has not been verified." };
+  if (o.account.stale_symbols?.length || nowSec - source.availableAt > 45 * 60)
+    return { state: "stale", reason: `No fresh prices for ${o.account.stale_symbols?.join(" and ") || "both markets"}. New trades wait for data.` };
+  if (nowSec - last > 45 * 60) return { state: "stale", reason: "The last check is more than 45 minutes old." };
+  if (nowSec - last > 20 * 60 || nowSec - source.availableAt > 20 * 60) return { state: "delayed", reason: "The last check is a little late." };
   // The batch's own verdict on bar age (lib/experiment/step.ts freshnessOf).
   const seen = (o.last_runs?.tick?.counts?.freshness ?? {}) as Record<string, string>;
   const late = Object.entries(seen).filter(([, v]) => v === "delayed" || v === "stale").map(([s]) => s);
   if (late.length && inEntryWindow(nowSec))
     return { state: "delayed", reason: `Newest ${late.join(" and ")} prices are more than 20 minutes old at the last check. Still usable; trades wait if they pass 45.` };
-  return { state: "current", reason: "Prices are as fresh as the delayed feed allows (10–15 minutes old)." };
+  return { state: "current", reason: "Both markets had recent delayed prices." };
 }
 
 export function executionState(o: ExpOverview | null, nowSec: number): AxisState<ExecutionState> {

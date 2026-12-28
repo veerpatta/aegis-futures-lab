@@ -37,12 +37,24 @@ const Context = createContext<ExperimentState>({
   data: null, loading: true, failed: false, loadedAt: null, fromSnapshot: false, online: true, refresh: () => {}, decisionFor: () => null,
 });
 
+// A corrupt cache entry or a partial view must never masquerade as an empty account.
+export function readable(o: ExpOverview | null): o is ExpOverview {
+  if (!o || o.lineage !== EXPERIMENT_LINEAGE || !o.experiment?.id || !o.last_runs || !o.last_success ||
+      !Number.isFinite(o.experiment.capital) || !Array.isArray(o.open_positions) ||
+      !Array.isArray(o.equity_eod) || !Array.isArray(o.recent_decisions)) return false;
+  const a = o.account;
+  if (a && (![a.equity, a.open_risk, a.realized, a.unrealized, a.peak, a.unpriced_positions].every(Number.isFinite) ||
+      !Array.isArray(a.stale_symbols))) return false;
+  return [o.campaign_totals, o.lifetime, o.today].every(t => !t ||
+    (Number.isFinite(t.net) && Number.isSafeInteger(t.closed) && t.closed >= 0));
+}
+
 function readSnapshot(): { at: number; value: ExpOverview } | null {
   try {
     const raw = localStorage.getItem(SNAPSHOT_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { at: number; value: ExpOverview };
-    return Number.isFinite(parsed.at) && parsed.value?.experiment ? parsed : null;
+    return Number.isFinite(parsed.at) && parsed.at <= Date.now() && readable(parsed.value) ? parsed : null;
   } catch {
     return null;
   }
@@ -56,9 +68,10 @@ export function ExperimentProvider({ children }: { children: React.ReactNode }) 
   const [fromSnapshot, setFromSnapshot] = useState(false);
   const [online, setOnline] = useState(true);
   const busy = useRef(false);
+  const retry = useRef(false);
 
   const refresh = useCallback(async () => {
-    if (busy.current) return;
+    if (busy.current) { retry.current = true; return; }
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
       setOnline(false);
       setLoading(false);
@@ -69,11 +82,14 @@ export function ExperimentProvider({ children }: { children: React.ReactNode }) 
       const res = await getNeon().from("experiment_overview").select("*").eq("lineage", EXPERIMENT_LINEAGE).limit(1);
       if (res.error) throw new Error(res.error.message);
       const row = (res.data?.[0] ?? null) as ExpOverview | null;
+      if (!Array.isArray(res.data) || (row && !readable(row))) throw new Error("Incomplete account");
       setData(row);
       setFailed(false);
       setFromSnapshot(false);
       setLoadedAt(Date.now());
-      if (row) {
+      if (!row) {
+        try { localStorage.removeItem(SNAPSHOT_KEY); } catch { /* storage blocked */ }
+      } else {
         try {
           localStorage.setItem(SNAPSHOT_KEY, JSON.stringify({ at: Date.now(), value: row }));
         } catch {
@@ -85,6 +101,7 @@ export function ExperimentProvider({ children }: { children: React.ReactNode }) 
     } finally {
       busy.current = false;
       setLoading(false);
+      if (retry.current) { retry.current = false; void refresh(); }
     }
   }, []);
 
@@ -98,7 +115,7 @@ export function ExperimentProvider({ children }: { children: React.ReactNode }) 
     }
     setOnline(navigator.onLine !== false);
     const on = () => setOnline(true);
-    const off = () => setOnline(false);
+    const off = () => { setOnline(false); setFromSnapshot(true); };
     window.addEventListener("online", on);
     window.addEventListener("offline", off);
     void refresh();
