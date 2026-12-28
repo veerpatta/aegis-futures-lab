@@ -225,3 +225,46 @@ describe("evaluation transport is separate from the paper ledger", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("overlapping evaluation results respect the provider hold", () => {
+  const hour = 3600_000;
+  const limited = { ...attempt(NEMOTRON_ULTRA, "rate-limited"), retryUntil: T0 + 8 * hour };
+  it.each(["ok", "busy", "not-found", "rate-limited"] as const)("keeps the later deadline on either completion order with %s", async outcome => {
+    for (const first of [true, false]) {
+      const { store } = memStore();
+      const [a, b] = await Promise.all([HealthBook.open(store), HealthBook.open(store)]);
+      const other = () => b.record(attempt(NEMOTRON_ULTRA, outcome), T0 + 5000);
+      if (!first) await other();
+      await a.record(limited, T0);
+      if (first) await other();
+      const cold = await HealthBook.open(store);
+      expect(cold.usable(GEMMA_4, T0 + 7 * hour)).toBe(false);
+      expect(cold.recoveryDue(NEMOTRON_ULTRA, T0 + 23 * hour)).toBe(false);
+      expect(cold.usable(GEMMA_4, T0 + 24 * hour + 5000)).toBe(true);
+    }
+  });
+  it("does not re-enable a warm book on an out-of-order save response", async () => {
+    let release!: () => void;
+    const waiting = new Promise<void>(done => { release = done; });
+    const { store } = memStore();
+    const book = await HealthBook.open({ load: store.load, save: async (...args) => {
+      const result = await store.save(...args);
+      if (args[1] === "ok") await waiting;
+      return result;
+    } });
+    const success = book.record(attempt(NEMOTRON_ULTRA, "ok"), T0);
+    await book.record(limited, T0 + 1000);
+    release();
+    await success;
+    expect(book.usable(GEMMA_4, T0 + 2 * hour)).toBe(false);
+  });
+  it("allows a longer throttle to extend a pause, then releases after its full duration", async () => {
+    const { store } = memStore();
+    const book = await HealthBook.open(store);
+    await book.record(limited, T0);
+    await book.record({ ...limited, retryUntil: T0 + 25 * hour }, T0 + 1000);
+    const cold = await HealthBook.open(store);
+    expect(cold.recoveryDue(GEMMA_4, T0 + 72 * hour)).toBe(false);
+    expect(cold.recoveryDue(GEMMA_4, T0 + 168 * hour + 1000)).toBe(true);
+  });
+});
