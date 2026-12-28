@@ -65,6 +65,20 @@ export function skipWords(reason: string, limits?: { singleContractMax?: number 
   return SKIPS[reason] ? `Skipped: ${SKIPS[reason]}` : `Skipped: reason not recognised (${reason || "not recorded"})`;
 }
 
+/** The summary has no right to substitute current or default limits for an
+ * old decision. Saved numbers, when available, go through the masked detail. */
+export function savedReason(reason: string): string {
+  const risk: Record<string, string> = {
+    "risk-budget": "one contract exceeded the trade limit",
+    "open-risk": "too little room remained under the open risk limit",
+    "daily-loss": "the remaining daily loss allowance could not cover this trade",
+    locked: "the loss limit from the previous high had been reached",
+    "stop-too-small": "the stop was too close",
+  };
+  return Object.hasOwn(risk, reason) ? risk[reason] :
+    Object.hasOwn(SKIPS, reason) ? SKIPS[reason] : "no recognized reason was saved";
+}
+
 /** Only saved values; never today's balance as yesterday's explanation. */
 export function decisionExplanation(row: Pick<ExpTradeRow, "reason" | "p_win" | "threshold" | "ref_price" | "idea">, cash: (n: number) => string): string[] {
   const valid = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -243,15 +257,16 @@ export function specWords(spec: { windowSessions?: number | null; featureSet?: s
 
 /** The limits sheet, one rule per line. */
 /** The rules sheet, from the campaign's own stored limits (v3 adds one exception). */
-export function expLimits(risk?: { singleContractMax?: number } | null): string[] {
+export function expLimits(risk?: { singleContractMax?: number; capital?: number; riskPerTrade?: number; dailyLoss?: number; maxDrawdown?: number; totalOpenRisk?: number } | null): string[] {
+  const limits = { ...EXP_RISK, ...risk };
   return [
-    `Starts with ${usd(EXP_RISK.capital)} of virtual money. It is pretend money; nothing here can place a real order.`,
-    `At most ${usd(EXP_RISK.riskPerTrade)} at risk on one trade, and ${usd(EXP_RISK.totalOpenRisk)} across open trades at once.`,
+    `Starts with ${usd(limits.capital)} of virtual money. Nothing here can place a real order.`,
+    `At most ${usd(limits.riskPerTrade)} at risk on one trade, and ${usd(limits.totalOpenRisk)} across open trades at once.`,
     ...(risk?.singleContractMax
-      ? [`One exception: when a single contract alone risks more than ${usd(EXP_RISK.riskPerTrade)} but no more than ${usd(risk.singleContractMax)}, it may take that one contract, still inside the open and daily limits.`]
+      ? [`When a single contract alone risks more than ${usd(limits.riskPerTrade)} but no more than ${usd(risk.singleContractMax)}, it may take that one contract, still inside the open and daily limits.`]
       : []),
-    `After losing ${usd(EXP_RISK.dailyLoss)} in a day it closes everything and skips the rest of that day.`,
-    `After losing ${usd(EXP_RISK.maxDrawdown)} from its best it stops for good. A new campaign has to be registered, and earlier losses stay on record.`,
+    `After losing ${usd(limits.dailyLoss)} in a day it closes everything and skips the rest of that day.`,
+    `After losing ${usd(limits.maxDrawdown)} from its best it stops for good. A new campaign has to be registered, and earlier losses stay on record.`,
     "It never raises its risk after a loss, and a gap through a stop can lose more than planned.",
     "Fills happen on the next price after the decision, with costs on both sides. Stop and target in the same bar count as the stop.",
   ];
@@ -260,12 +275,12 @@ export const EXP_LIMITS: string[] = expLimits();
 
 export const EXP_WHY =
   "The experimental learner simulates ideas in price-time order in one pretend account. It records fills, costs and skips under fixed limits. " +
-  "No method has passed every qualification test. Delayed simulations never count as fresh proof, and a losing trade is not automatically a mistake.";
+  "Recorded timely decisions and replay are counted separately. A losing trade is not automatically a mistake.";
 
 /** One-line take on an idea card: what the learner did with this idea. */
 export function decisionLine(d: { action: string; reason: string; qty: number; position_status: string | null; net: number | null } | null, mask: (s: string) => string, money: (v: number) => string): string | null {
   if (!d) return null;
-  if (d.action !== "take") return `Learner · ${skipWords(d.reason)}`;
+  if (d.action !== "take") return `Learner · Skipped because ${savedReason(d.reason)}`;
   if (d.position_status === "cancelled") return "Learner · order not filled";
   if (d.position_status === "pending_fill") return `Learner · requested ${d.qty} contract${d.qty === 1 ? "" : "s"} · waiting for a price`;
   const size = `took ${d.qty} contract${d.qty === 1 ? "" : "s"}`;

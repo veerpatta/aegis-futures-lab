@@ -15,6 +15,7 @@ import { visibleSignals } from "@/lib/signals/snapshot";
 import { isLiveOpen, isStaleOpen } from "@/lib/signals/open-state";
 import { standingOf } from "@/lib/strategies/registry";
 import { strategyIdForRow } from "@/lib/plain/idea";
+import { usePaperStatus } from "@/components/providers/PaperStatusProvider";
 import { useBotHealth } from "@/components/providers/BotHealthProvider";
 import { Term } from "@/components/ui/Glossary";
 import IdeaCard from "./IdeaCard";
@@ -31,6 +32,7 @@ export default function IdeasClient() {
   const nowSec = useNowSec();
   const feed = useSignalFeed();
   const health = useBotHealth();
+  const status = usePaperStatus();
   const ledger = useConditionLedger();
   /* Until the reader picks, show Open when something is open and History otherwise. */
   const [chosen, setSegment] = useState<Segment | null>(null);
@@ -114,7 +116,7 @@ export default function IdeasClient() {
         ) : rows.length === 0 ? (
           <p className={page.empty}>
             {segment === "open"
-              ? "Nothing open right now. New ideas only start between 02:00 and 15:25 New York time, and quiet days are normal."
+              ? `No open ideas recorded. ${status.title}. ${status.detail}`
               : "No closed ideas yet."}
           </p>
         ) : (

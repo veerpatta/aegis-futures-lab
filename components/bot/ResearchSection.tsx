@@ -13,7 +13,7 @@ import { getNeon } from "@/lib/neon/client";
 import { candidateName, freshTraining, type Candidate } from "@/lib/paper/overview";
 import { COMPONENT_LABELS } from "@/lib/engine/markers";
 import { DAILY_FUNNEL_STAT_KEY, parseDailyFunnel, summarizeDailyFunnel, type DailyFunnelPayload } from "@/lib/signals/daily-funnel";
-import { healthLook } from "@/lib/plain/bot";
+import { usePaperStatus } from "@/components/providers/PaperStatusProvider";
 import { sentenceCase } from "@/lib/plain/text";
 import { FORWARD_DAYS, FORWARD_TRADES, forwardProgress, historicalOf, methodVerdict } from "@/lib/plain/methods";
 import { fmtStamp } from "@/lib/time/session";
@@ -31,7 +31,7 @@ type Sheet = "learned" | Candidate | null;
 export default function ResearchSection() {
   const paper = usePaper();
   const health = useBotHealth();
-  const { mask } = usePrivacy();
+  const { mask, privacy } = usePrivacy();
   const { zone } = useZone();
   const [sheet, setSheet] = useState<Sheet>(null);
   const [allActivity, setAllActivity] = useState(false);
@@ -48,7 +48,8 @@ export default function ResearchSection() {
   const failed = paper.errors.includes("Account");
   const release = paper.data?.release ?? null;
   const trainingFresh = freshTraining(paper.data?.learning ?? null);
-  const look = healthLook(health);
+  const status = usePaperStatus();
+  const look = { label: status.title, detail: status.detail, tone: status.moving ? "good" as const : "warn" as const };
 
   const cash = (v: unknown) =>
     v === null || v === undefined || !Number.isFinite(Number(v))
@@ -79,7 +80,7 @@ export default function ResearchSection() {
       <section className={page.card} aria-label="Where the bot is">
         <ol className={styles.steps}>
           {[
-            { n: 1, name: "Watch", text: "Checks prices every 15 minutes" },
+            { n: 1, name: "Watch", text: "Checks delayed prices during approved runs" },
             { n: 2, name: "Test", text: "Each method must beat chance" },
             { n: 3, name: "Qualified", text: "Qualification passed" },
           ].map((s) => (
@@ -200,7 +201,7 @@ export default function ResearchSection() {
                     {a.kind}
                     {a.candidate_key ? ` · ${candidateName(a.candidate_key)}` : ""}
                   </b>
-                  <p>{a.detail}</p>
+                  <p>{privacy ? "Details hidden" : a.detail}</p>
                   <small>{stamp(a.at)}</small>
                 </div>
               </li>

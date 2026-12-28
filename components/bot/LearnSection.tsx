@@ -12,6 +12,11 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getNeon } from "@/lib/neon/client";
 import { useExperiment, EXPERIMENT_LINEAGE } from "@/components/providers/ExperimentProvider";
+import { usePrivacy } from "@/components/providers/PrivacyProvider";
+import { PAPER_UI, REPORTS } from "@/lib/paper-report/flags";
+import { reviewsFor } from "@/lib/paper-report/report";
+import { useReport } from "./useReport";
+import { AtAGlance, HealthSummary, PaperReport, CandidateFlow } from "./PaperReport";
 import { useZone } from "@/components/providers/ZoneProvider";
 import { readCache, useLiveRefresh, writeCache } from "@/lib/hooks/useLiveRefresh";
 import { Term } from "@/components/ui/Glossary";
@@ -54,11 +59,17 @@ const CHANGE_TONE: Record<string, string> = {
 export default function LearnSection() {
   const exp = useExperiment();
   const { zone } = useZone();
-  const [data, setData] = useState<ExpLearning | null>(null);
+  const { mask } = usePrivacy();
+  const [record, setData] = useState<ExpLearning | null>(null);
   const [failed, setFailed] = useState(false);
   const [allChanges, setAllChanges] = useState(false);
   const request = useRef(0);
   const experimentId = exp.data?.experiment.id;
+  const [fresh, setFresh] = useState(false);
+  const data = record && record.experiment_id === experimentId &&
+    record.active_version_id === exp.data?.model?.version_id ? record : null;
+  const verified = fresh && !failed && !exp.failed && exp.online && !exp.fromSnapshot ? data : null;
+  const report = useReport(verified);
 
   const load = useCallback(async () => {
     if (!experimentId) return;
@@ -69,14 +80,18 @@ export default function LearnSection() {
       if (current !== request.current) return;
       const next = (res.data?.[0] ?? null) as ExpLearning | null;
       if (next && next.experiment_id !== experimentId) throw new Error("Learning record is for another campaign");
+      if (!next || !Array.isArray(next.versions) || !Array.isArray(next.evaluations) || !Array.isArray(next.changes) ||
+          next.active_version_id !== exp.data?.model?.version_id) throw new Error("Incomplete learning record");
       setData(next);
+      setFresh(true);
       if (next) writeCache(`aegis.learning.${experimentId}`, next);
       setFailed(false);
     } catch {
       if (current === request.current) setFailed(true);
     }
-  }, [experimentId]);
+  }, [experimentId, exp.data?.model?.version_id, exp.data?.last_runs.review?.finished_at, exp.data?.last_runs.learn?.finished_at]);
   useEffect(() => {
+    setFresh(false);
     setData(experimentId ? readCache<ExpLearning>(`aegis.learning.${experimentId}`)?.value ?? null : null);
     void load();
     return () => { request.current++; };
@@ -87,14 +102,16 @@ export default function LearnSection() {
   const fairReview = g.minTrainRows * (g.folds + 1); // an illustration, not a rule: six date blocks, the first must train fold 1
   const active = data?.versions.find((v) => v.id === data.active_version_id) ?? null;
   const shadowing = data?.versions.filter((v) => v.status === "shadowing") ?? [];
-  const lastEval = (id: string) => data?.evaluations.find((e) => e.model_version_id === id && e.kind === "walk_forward") ?? null;
-  const passes = (id: string) => data?.evaluations.filter((e) => e.model_version_id === id && e.kind === "walk_forward" && e.verdict === "pass").length ?? 0;
   const checked = checkedLearningExamples(data, exp.data);
   const closed = checked?.count ?? 0;
   const changes = data?.changes ?? [];
 
   return (
     <section className={page.stack} aria-label="What the learner has learned" id="learning">
+      <HealthSummary />
+      {data && !verified && <p role="status" className={page.warning}>Saved learning record only. The latest version or review could not be confirmed.</p>}
+      {PAPER_UI && <AtAGlance d={verified} report={report} />}
+      {REPORTS && <PaperReport d={verified} report={report} />}
       <BotCompanion data={data} failed={failed} part="progress" />
 
       {failed && !data ? (
@@ -105,7 +122,7 @@ export default function LearnSection() {
           </button>
         </p>
       ) : !data ? (
-        <p className={page.loading}>{exp.loading || exp.data ? "Loading learning history…" : "The learner is not set up yet."}</p>
+        <p className={page.loading}>{exp.failed || !exp.online ? "Learning history unavailable." : exp.loading || exp.data ? "Loading learning history…" : "No current run found."}</p>
       ) : (
         <>
           <section className={`${page.card} ${styles.card}`} aria-label="Active model">
@@ -113,7 +130,7 @@ export default function LearnSection() {
               Who is in charge · <Term k="modelVersion">{versionName(active?.id)}</Term>
             </h3>
             <p className={styles.reason}>
-              {specWords(active?.spec)} In charge since {exp.data?.model?.since ? dateShortIn(sec(exp.data.model.since), zone) : "—"}.
+              {active ? specWords(active.spec) : "Active version unknown."} In charge since {exp.data?.model?.since ? dateShortIn(sec(exp.data.model.since), zone) : "—"}.
             </p>
             {checked && closed < fairReview ? (
               <details className={styles.accountDetails}>
@@ -146,24 +163,27 @@ export default function LearnSection() {
               </h3>
             </div>
             {shadowing.length === 0 ? (
-              <p className={page.empty}>No candidate is being tested right now. {closed < g.minTrainRows ? "Training waits for enough finished trades." : "New ones are registered at the weekly review."}</p>
+              <p className={page.empty}>No candidate is being tested right now. {closed < g.minTrainRows ? "Training waits for enough finished trades." : "A future review may register a new one."}</p>
             ) : (
               shadowing.map((v) => {
-                const e = lastEval(v.id);
-                const fresh = (e?.metrics?.fresh ?? {}) as { sessions?: number; decisions?: number };
-                const blockers = (e?.metrics?.adoptionBlockers ?? []) as string[];
+                const { latest: e, fresh, passes, newOutcomes, gates } = reviewsFor(data, v);
+                const blockers = Array.isArray(e?.metrics?.adoptionBlockers) ? e.metrics.adoptionBlockers as string[] : [];
                 return (
                   <article key={v.id} className={`${page.card} ${styles.card}`}>
                     <h4 className={page.cardTitle}>{versionName(v.id)}</h4>
                     <p className={styles.reason}>{specWords(v.spec)}</p>
-                    <Meter label="Out-of-sample results" n={e?.n_oos ?? 0} of={g.minOos} />
-                    <Meter label="Fresh ideas since registered" n={fresh.decisions ?? 0} of={g.freshDecisions} />
-                    <Meter label="Fresh trading days" n={fresh.sessions ?? 0} of={g.freshSessions} />
-                    <Meter label="Passing weekly reviews" n={passes(v.id)} of={2} />
-                    <p className={page.note}>
-                      {e ? `${VERDICT_WORDS[e.verdict]?.label ?? e.verdict} on ${dateShortIn(sec(e.created_at), zone)}.` : "Not reviewed yet."}{" "}
-                      {blockers.length ? `Not adopted: ${blockers.map((b) => BLOCKER_WORDS[b] ?? b).join("; ")}.` : ""}
-                    </p>
+                    <p className={page.note}>Registered {dateShortIn(sec(v.registered_at), zone)}. {e ? `At review on ${dateShortIn(sec(e.created_at), zone)} · ${e.verdict === "inconclusive" ? "Not enough evidence to change the rule" : VERDICT_WORDS[e.verdict].label}.` : "No review recorded."}</p>
+                    {e && gates ? <>
+                      <Meter label="Out-of-sample results" n={e.n_oos} of={gates.minOos} />
+                      {fresh && typeof fresh.decisions === "number" && typeof fresh.sessions === "number" ? <>
+                        <Meter label="Fresh ideas since registered" n={fresh.decisions} of={gates.freshDecisions} />
+                        <Meter label="Fresh trading days" n={fresh.sessions} of={gates.freshSessions} />
+                      </> : <p className={page.note}>The review did not record fresh counts.</p>}
+                      {passes !== null && <Meter label="Qualifying weekly reviews" n={passes} of={2} />}
+                      <p className={page.note}>New results · {typeof newOutcomes === "number" ? newOutcomes : "Unknown"}. Each pass needs {gates.minNewOutcomes} new results and the two passes must be at least {gates.reviewGapDays} days apart.</p>
+                    </> : <p className={page.note}>No verified progress against this version’s rules.</p>}
+                    {!!blockers.length && <ul className={page.note}>{blockers.map(b => <li key={b}>{BLOCKER_WORDS[b] ?? "One further check is incomplete"}</li>)}</ul>}
+                    {REPORTS && <CandidateFlow report={report} v={v} />}
                   </article>
                 );
               })
@@ -175,7 +195,7 @@ export default function LearnSection() {
               <h3>Latest reviews</h3>
             </div>
             {data.evaluations.filter((e) => e.kind === "walk_forward").length === 0 ? (
-              <p className={page.empty}>No review has run yet. The first one happens once candidates have been shadowing for a week.</p>
+              <p className={page.empty}>No completed review recorded yet.</p>
             ) : (
               data.evaluations
                 .filter((e) => e.kind === "walk_forward")
@@ -192,29 +212,29 @@ export default function LearnSection() {
                       </div>
                       <p className={page.note}>
                         Compared with {versionName(e.incumbent_version_id)} on {e.n_oos} ideas it never trained on, over {e.n_sessions} trading days (n={e.n_oos}).
-                        {e.verdict === "inconclusive" ? " Not enough evidence to tell — no change applied." : e.verdict === "fail" ? " Measured worse — kept the current model." : ""}
+                        {e.verdict === "inconclusive" ? " Not enough evidence to tell — no change applied." : e.verdict === "fail" ? " The required comparisons did not pass." : ""}
                       </p>
                       {Object.keys(checks).length > 0 && (
                         <ul className={styles.checks}>
                           {Object.entries(checks).map(([k, ok]) => (
                             <li key={k} className={ok ? styles.ok : ""}>
-                              {CHECK_WORDS[k] ?? k}
+                              {!e.n_oos && k !== "enoughOutcomes" ? "Unmeasured" : ok ? "Met" : "Unmet"} · {k === "drawdownOk" ? "Worst likely fall within the recorded limit" : CHECK_WORDS[k] ?? k}
                             </li>
                           ))}
                         </ul>
                       )}
-                      <ShowNumbers label="Show the numbers">
+                      {e.n_oos > 0 && <ShowNumbers label="Show the numbers">
                         <dl className={styles.facts}>
                           <dt>Gain per idea vs current</dt>
-                          <dd>{m.delta ? `$${num(m.delta.est)} (likely $${num(m.delta.lo)} to $${num(m.delta.hi)})` : "—"}</dd>
+                          <dd>{m.delta ? mask(`$${num(m.delta.est)} (likely $${num(m.delta.lo)} to $${num(m.delta.hi)})`) : "—"}</dd>
                           <dt>Net per idea</dt>
-                          <dd>{m.expectancy ? `$${num(m.expectancy.est)} (likely $${num(m.expectancy.lo)} to $${num(m.expectancy.hi)})` : "—"}</dd>
+                          <dd>{m.expectancy ? mask(`$${num(m.expectancy.est)} (likely $${num(m.expectancy.lo)} to $${num(m.expectancy.hi)})`) : "—"}</dd>
                           <dt>Beat random picks</dt>
                           <dd>{num(m.randomPct, 0)}th percentile</dd>
                           <dt>Worst likely fall</dt>
-                          <dd>${num(m.stressP95, 0)}</dd>
+                          <dd>{mask(`$${num(m.stressP95, 0)}`)}</dd>
                           <dt>Costs doubled</dt>
-                          <dd>${num(m.costStressNet, 0)}</dd>
+                          <dd>{mask(`$${num(m.costStressNet, 0)}`)}</dd>
                           <dt>Calibration (lower is better)</dt>
                           <dd>
                             {num(m.brierC, 3)} vs {num(m.brierInc, 3)}
@@ -237,7 +257,7 @@ export default function LearnSection() {
                             </>
                           )}
                         </dl>
-                      </ShowNumbers>
+                      </ShowNumbers>}
                     </article>
                   );
                 })
@@ -260,7 +280,7 @@ export default function LearnSection() {
                       {c.to_version || c.from_version ? ` · ${versionName(c.to_version ?? c.from_version)}` : ""}
                     </b>
                     <small>
-                      {dateShortIn(sec(c.created_at), zone)} · {c.actor === "owner" ? "by the owner" : "automatic"} · {c.reason.slice(0, 160)}
+                      {dateShortIn(sec(c.created_at), zone)} · {c.actor === "owner" ? "by the owner" : "automatic"}
                     </small>
                   </li>
                 ))}
@@ -288,8 +308,7 @@ export default function LearnSection() {
           <p className={page.note}>
             It learns from finished trades in batches, never from the last loss. Each week it may test up to {PREREG.search.maxPerWeek} new
             versions from a fixed list, side by side with the current one on the same ideas — at most {PREREG.lifecycle.maxShadowing} at a time, each for up
-            to {PREREG.lifecycle.shadowWeeks} weeks, because fresh results come slowly. A new version takes over only after every check passes;
-            the old one is kept so it can be put back.
+            to {PREREG.lifecycle.shadowWeeks} weeks under the current rules. Each version keeps its own recorded requirements. A previous version remains available for rollback.
           </p>
         </section>
       </Fold>

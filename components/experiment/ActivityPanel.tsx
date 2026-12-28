@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { getNeon, type EngineRunRow, type SignalRow } from "@/lib/neon/client";
+import { usePaperStatus } from "@/components/providers/PaperStatusProvider";
 import { useBotHealth } from "@/components/providers/BotHealthProvider";
 import { useExperiment } from "@/components/providers/ExperimentProvider";
 import { useZone } from "@/components/providers/ZoneProvider";
@@ -16,7 +17,7 @@ import { failedComponents, COMPONENT_LABELS } from "@/lib/engine/markers";
 import { FILLED } from "@/lib/experiment/opportunities";
 import { calendarDay, previousDay, dayBounds, latestPolicies, canonicalStream, sourceName, pauseTrigger, recoveryWords, researchPractice, practiceResult, SOURCE_GATES } from "@/lib/plain/activity";
 import { streamKeyForRow } from "@/lib/engine/streams";
-import { skipWords, cancelWords, decisionExplanation, versionName, learningOutcomeState, learningOutcomeWords } from "@/lib/plain/experiment";
+import { savedReason, cancelWords, decisionExplanation, versionName, learningOutcomeState, learningOutcomeWords } from "@/lib/plain/experiment";
 import { BREAKER_RULES } from "@/lib/engine/breaker-evidence";
 import { readSourceActivity, SOURCE_STATE_WORDS } from "@/lib/engine/activity";
 import type { ExpTradeRow } from "@/lib/experiment/view";
@@ -38,6 +39,7 @@ async function pages<T>(query: (offset: number) => PromiseLike<{ data: unknown[]
 }
 
 export default function ActivityPanel() {
+  const status = usePaperStatus();
   const health = useBotHealth(), exp = useExperiment(), { zone } = useZone(), { mask } = usePrivacy();
   const now = useNowSec(), today = now === null ? "" : calendarDay(now, zone);
   const [selected, setSelected] = useState(""), [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -80,14 +82,14 @@ export default function ActivityPanel() {
   const reasons: Record<string, number> = {};
   for (const d of data?.decisions ?? []) if (d.action === "skip") reasons[d.reason] = (reasons[d.reason] ?? 0) + 1;
   const current = day === today, outcome = readSourceActivity(health.lastRun?.message ?? null);
-  const fault = current && (health.loadFailed || health.stale || health.lastRun?.status === "error" || health.failing.length > 0 || outcome?.state === "component-error");
+  const fault = current && (health.loadFailed || ["missing", "fault", "incident", "stale"].includes(status.key) || health.lastRun?.status === "error" || health.failing.length > 0 || outcome?.state === "component-error");
   const title = failed ? "Activity could not refresh" : fault ? "A check needs attention" : paused.length ? "Source methods paused" : data && eligible === 0 ? "No eligible source ideas recorded" : "Market activity";
 
   return <section className={s.panel} aria-label="Trading activity">
     <div className={s.heading}><span className={s.eyebrow}><WidgetIcon name="activity" /> Behind the trades</span><button type="button" onClick={() => void load()} disabled={loading} aria-label="Refresh trading activity">{loading ? "Checking" : "Refresh"}</button></div>
     <h2>{title}</h2>
-    {fault && <p className={s.warning}>{health.loadFailed ? "The latest health read failed." : health.lastRun?.status === "error" ? "The last source check failed." : health.failing.length || outcome?.state === "component-error" ? "A component reported a problem inside the source check." : "The latest scheduled check is overdue."} Open the timeline and recorded messages for the saved evidence.</p>}
-    {current && health.asleep && <p className={s.note}>Market closed · scheduled checks rest until reopening. The last recorded source state remains below.</p>}
+    {fault && <p className={s.warning}>{health.loadFailed ? "The latest health read failed." : health.lastRun?.status === "error" ? "The last source check failed." : health.failing.length || outcome?.state === "component-error" ? "A component reported a problem inside the source check." : status.detail} Open the timeline to see the recorded checks.</p>}
+    {current && health.asleep && <p className={s.note}>Market closed. The last recorded source state remains below.</p>}
     {current && outcome && <p className={s.note}>{SOURCE_STATE_WORDS[outcome.state]} · Recorded {stampIn(Date.parse(outcome.observedAt) / 1000, zone)}.</p>}
     <p className={s.intro}>{paused.length ? `${paused.length} source method${paused.length === 1 ? " is" : "s are"} withheld from the learner. Their separate practice simulations continue.` : "Follow market checks, source ideas and the learner's decisions."}</p>
     <div className={s.dateRow}><label>Day to review <input type="date" value={day} max={today} onChange={e => setSelected(e.target.value)} /></label><div className={s.segment}><button type="button" aria-pressed={day === today} onClick={() => setSelected("")}>Today</button><button type="button" aria-pressed={!!today && day === previousDay(today)} onClick={() => today && setSelected(previousDay(today))}>Yesterday</button></div></div>
@@ -100,7 +102,7 @@ export default function ActivityPanel() {
     {unfilled.length > 0 && <details className={s.detail}><summary>Unfilled orders · {unfilled.length}</summary><ul>{unfilled.map(d => <li key={d.id}>{d.symbol} · {d.position_status === "pending_fill" ? "Waiting for the next eligible price" : cancelWords(d.cancel_reason)}. <Link href={`/trades/${d.id}`}>Open order →</Link></li>)}</ul></details>}
     {data && data.decisions.length > 0 && <details className={s.detail}><summary>Recorded decisions · {data.decisions.length}</summary>
       <p className={s.note}>Finished and ready counts follow decisions from this day. A learning check still applies its time cutoff and counts each idea once.</p>
-      <div className={s.decisions}>{data.decisions.map(d => <details key={d.id}><summary>{clockIn(Date.parse(d.decided_at) / 1000, zone)} {zone} · {d.symbol} · {d.action === "skip" ? "Skipped" : d.fill_ts ? "Filled" : d.position_status === "cancelled" ? "Not filled" : "Waiting for fill"}</summary><div><p>{d.action === "skip" ? skipWords(d.reason, d.idea?.decisionEvidence?.limits) : d.fill_ts ? "A virtual entry was recorded." : d.position_status === "cancelled" ? cancelWords(d.cancel_reason) : "No virtual entry has been recorded yet."} {learningOutcomeWords(d)}</p><Link href={`/trades/${d.id}`}>Open saved decision →</Link></div></details>)}</div>
+      <div className={s.decisions}>{data.decisions.map(d => <details key={d.id}><summary>{clockIn(Date.parse(d.decided_at) / 1000, zone)} {zone} · {d.symbol} · {d.action === "skip" ? "Skipped" : d.fill_ts ? "Filled" : d.position_status === "cancelled" ? "Not filled" : "Waiting for fill"}</summary><div><p>{d.action === "skip" ? savedReason(d.reason) : d.fill_ts ? "A virtual entry was recorded." : d.position_status === "cancelled" ? cancelWords(d.cancel_reason) : "No virtual entry has been recorded yet."} {learningOutcomeWords(d)}</p><Link href={`/trades/${d.id}`}>Open saved decision →</Link></div></details>)}</div>
     </details>}
     {data && <p className={s.note}>{data.signals.filter(r => r.suppressed && !r.orphaned).length} current source ideas withheld by pauses · {data.signals.filter(r => r.stale_data && !r.orphaned).length} flagged for stale data. Flags may overlap. Source practice never changes the learner&apos;s balance.</p>}
     {data && <details className={s.detail}>
@@ -127,9 +129,9 @@ export default function ActivityPanel() {
         </div>
       </details>;
     })}{!sources.length && <p className={s.note}>{loading ? "Reading source status…" : "No source status snapshot available. A quiet ledger cannot prove the methods are active."}</p>}</div>
-    {Object.keys(reasons).length > 0 && <details className={s.detail}><summary>Learner skips · {skipped} decisions</summary><ul>{Object.entries(reasons).map(([reason, n]) => <li key={reason}><b>{n}</b> {skipWords(reason)}</li>)}</ul><div className={s.decisions}>{data?.decisions.filter(d => d.action === "skip").slice(0, 10).map(d => <details key={d.id}><summary>{clockIn(Date.parse(d.decided_at) / 1000, zone)} {zone} · {d.symbol} · {skipWords(d.reason, d.idea?.decisionEvidence?.limits)}</summary><div><p>{decisionExplanation(d, n => mask(money(n, false))).join(" ")}</p><Link href={`/trades/${d.id}`}>Open saved decision →</Link></div></details>)}</div></details>}
+    {Object.keys(reasons).length > 0 && <details className={s.detail}><summary>Learner skips · {skipped} decisions</summary><ul>{Object.entries(reasons).map(([reason, n]) => <li key={reason}><b>{n}</b> {savedReason(reason)}</li>)}</ul><div className={s.decisions}>{data?.decisions.filter(d => d.action === "skip").slice(0, 10).map(d => <details key={d.id}><summary>{clockIn(Date.parse(d.decided_at) / 1000, zone)} {zone} · {d.symbol} · {savedReason(d.reason)}</summary><div><p>{decisionExplanation(d, n => mask(money(n, false))).join(" ")}</p><Link href={`/trades/${d.id}`}>Open saved decision →</Link></div></details>)}</div></details>}
     {funnel && Number.isFinite(Date.parse(funnel.computedAt)) && <details className={s.detail}><summary>Source setup checks · Session {funnel.dateKey} ET</summary><p className={s.note}>Recorded {stampIn(Date.parse(funnel.computedAt) / 1000, zone)}. Repeated strategy checks across price bars, not skipped learner trades. This exchange session can span two {zone} calendar days.</p><ul>{Object.entries(funnel.funnel).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([key, n]) => <li key={key}><b className="num">{n}</b> {SOURCE_GATES[key] ?? `Recorded source rule: ${key}`}</li>)}</ul></details>}
-    {data && <details className={s.detail}><summary>Check timeline · latest {Math.min(8, data.runs.length)} of {data.runs.length}</summary><ol className={s.timeline}>{data.runs.slice(0, 8).map(run => <li key={run.id}><i className={run.status === "error" ? s.errorDot : ""} /><div><b>{stampIn(Date.parse(run.ran_at) / 1000, zone)}</b><p>{run.status === "error" ? "Source check failed" : run.status === "skipped" ? "Source check skipped" : "Source check completed"}</p>{failedComponents(run.message).length > 0 && <p className={s.warning}>{failedComponents(run.message).map(c => COMPONENT_LABELS[c]).join(", ")} failed inside this check.</p>}<details><summary>Recorded message</summary><p>{run.message ?? "No message saved."}</p></details></div></li>)}</ol>{!data.runs.length && <p className={s.note}>{current && health.asleep ? "No checks recorded. The scheduler rests while the market is closed." : "No source checks recorded for this calendar day. Check the schedule before assuming a quiet market."}</p>}</details>}
+    {data && <details className={s.detail}><summary>Check timeline · latest {Math.min(8, data.runs.length)} of {data.runs.length}</summary><ol className={s.timeline}>{data.runs.slice(0, 8).map(run => <li key={run.id}><i className={run.status === "error" ? s.errorDot : ""} /><div><b>{stampIn(Date.parse(run.ran_at) / 1000, zone)}</b><p>{run.status === "error" ? "Source check failed" : run.status === "skipped" ? "Source check skipped" : "Source check completed"}</p>{failedComponents(run.message).length > 0 && <p className={s.warning}>{failedComponents(run.message).map(c => COMPONENT_LABELS[c]).join(", ")} failed inside this check.</p>}</div></li>)}</ol>{!data.runs.length && <p className={s.note}>{current && health.asleep ? "Market closed. No checks recorded." : "No source checks recorded for this calendar day. Check the schedule before assuming a quiet market."}</p>}</details>}
     {data && <p className={s.updated}>Read {stampIn(data.at / 1000, zone)} · Virtual only · Delayed prices</p>}
   </section>;
 }

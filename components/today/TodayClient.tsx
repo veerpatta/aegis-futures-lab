@@ -18,7 +18,7 @@ import { useData } from "@/components/providers/DataProvider";
 import { useZone } from "@/components/providers/ZoneProvider";
 import { useExperiment } from "@/components/providers/ExperimentProvider";
 import { useNowSec } from "@/components/signals/useSignalFeed";
-import UpdatedAgo from "@/components/ui/UpdatedAgo";
+import { stampIn } from "@/lib/time/zones";
 import { Term } from "@/components/ui/Glossary";
 import { fmtStamp } from "@/lib/time/session";
 import { BalanceCard, LatestTrades, LearningCard, MarketsCard, StatusCard, StoryCard } from "./TodayCards";
@@ -63,29 +63,18 @@ export default function TodayClient() {
       <header className={page.head}>
         <h1 className="pageTitle">Today</h1>
         <p className={page.paperLine}>Virtual money only · Prices delayed 10–15 minutes · No real orders</p>
-        <UpdatedAgo at={exp.loadedAt} failed={exp.failed} />
+        {exp.loadedAt && <p className={page.updated}>{!exp.online || exp.failed || exp.fromSnapshot ? "Saved copy" : "Figures read"} · {stampIn(exp.loadedAt / 1000, zone)}</p>}
       </header>
-
-      {showTour && (
-        <aside className={s.tour} aria-label="Getting started">
-          <span>New here? A two-minute guide explains every screen.</span>
-          <span>
-            <Link href="/guide#start" onClick={dismissTour}>Read the guide</Link>
-            {" · "}
-            <button type="button" className={page.linkButton} onClick={dismissTour}>Not now</button>
-          </span>
-        </aside>
-      )}
 
       <div className={s.grid}>
         <div className={s.col}>
           <StatusCard now={nowSec} />
-          <BalanceCard />
+          <BalanceCard now={nowSec} />
           <StoryCard now={nowSec} />
         </div>
         <div className={s.col}>
           <LatestTrades />
-          <LearningCard now={nowSec} />
+          <LearningCard />
           <MarketsCard now={nowSec} />
           {nextNews && (
             <section className={s.news} aria-label="Coming up">
@@ -101,6 +90,16 @@ export default function TodayClient() {
           )}
         </div>
       </div>
+      {showTour && (
+        <aside className={s.tour} aria-label="Getting started">
+          <span>New here? A two-minute guide explains every screen.</span>
+          <span>
+            <Link href="/guide#start" onClick={dismissTour}>Read the guide</Link>
+            {" · "}
+            <button type="button" className={page.linkButton} onClick={dismissTour}>Not now</button>
+          </span>
+        </aside>
+      )}
     </div>
   );
 }

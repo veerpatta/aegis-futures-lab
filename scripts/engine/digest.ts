@@ -9,6 +9,8 @@
    breakage — and a data-integrity section scans bars_5m for session gaps,
    duplicates and zero/negative-range bars. Paper only, delayed data. */
 
+import { DIGEST_PATH, weeklyDigest, verdictLines } from "@/lib/paper-report/digest";
+import type { ExpOverview, ExpLearning } from "@/lib/experiment/view";
 import { createClient } from "@/lib/neon/server";
 import { inNySession, nyMeta } from "@/lib/time/ny";
 import { earlyCloseMinuteNy, isMarketHoliday } from "@/lib/market/holidays";
@@ -205,6 +207,27 @@ async function gh(
   if (!res.ok && !(tolerate422 && res.status === 422))
     throw new Error(`GitHub ${method} ${path} → ${res.status}: ${(await res.text()).slice(0, 200)}`);
   return res.json().catch(() => null);
+}
+
+// The existing digest links to the same rolling verdict. Keep the optional
+// inline copy off until scheduled capacity is approved. No new delivery.
+async function paperLines(now: number, from: string) {
+  if (process.env.AEGIS_PAPER_DIGEST !== "on") return [];
+  try {
+    const [account, models] = await Promise.all([
+      supabase.from("experiment_overview").select("experiment,account,model,last_runs").eq("lineage", "learner").limit(1),
+      supabase.from("experiment_learning").select("experiment_id,active_version_id,changes,versions,evaluations").eq("lineage", "learner").limit(1),
+    ]);
+    const o = account.data?.[0] as ExpOverview | undefined;
+    if (!o || account.error || o.experiment.mode !== "live") return ["Practice account unavailable."];
+    const rows = await supabase.from("experiment_trades").select("exit_ts,net,provenance", { count: "exact" })
+      .eq("experiment_id", o.experiment.id).eq("position_status", "closed").gte("exit_ts", from).limit(PAGE);
+    const weekly = weeklyDigest(o, models.error ? null : models.data?.[0] as ExpLearning ?? null,
+      !rows.error && rows.data?.length === rows.count ? rows.data as Parameters<typeof weeklyDigest>[2] : null, now);
+    return verdictLines(weekly, n => `${n < 0 ? "−" : ""}$${Math.abs(n).toFixed(2)}`).map(([q, a]) => `**${q}** ${a}`);
+  } catch {
+    return ["Practice account unavailable."];
+  }
 }
 
 async function main() {
@@ -422,7 +445,7 @@ async function main() {
     `<b>Aegis weekly digest</b> — week ending ${weekEnding}`,
     `paper only · delayed data · never orders`,
     all.total === 0
-      ? `No signals this week — quiet market, not a breakage (engine health below).`
+      ? `No signals recorded this week. Check price coverage before interpreting a quiet week.`
       : `Net ${money(all.net)} · PF ${fmtPf(all.pf)}${all.winRate === null ? "" : ` · WR ${all.winRate}%`} (${all.closed} closed of ${all.total})`,
     ...(all.total
       ? [
@@ -458,12 +481,17 @@ async function main() {
   await sendTelegram(tg);
 
   // ── GitHub issue (full markdown) ──
+  const verdict = await paperLines(nowSec, fromIso);
   const md = [
     `Trailing 7 days ending **${weekEnding}** (NY). Paper only, delayed data — never orders.`,
     ``,
+    `## Practice account`,
+    ...verdict,
+    `[Open the rolling seven-day verdict](https://aegis-futures-lab-khaki.vercel.app${DIGEST_PATH}) · Current figures can change as prices settle.`,
+    "",
     `## Signals`,
     all.total === 0
-      ? `**No signals this week.** That is a quiet market, not a breakage — engine health below.`
+      ? `**No signals recorded this week.** Check engine coverage before interpreting a quiet week.`
       : [
           `| Scope | Signals | Closed | Net | PF | Win rate |`,
           `|---|---:|---:|---:|---:|---:|`,

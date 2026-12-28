@@ -8,6 +8,7 @@ import { PrivacyProvider } from "@/components/providers/PrivacyProvider";
 import { BotHealthProvider } from "@/components/providers/BotHealthProvider";
 import "./globals.css";
 import { PaperProvider } from "@/components/providers/PaperProvider";
+import { PaperStatusProvider } from "@/components/providers/PaperStatusProvider";
 import { ExperimentProvider } from "@/components/providers/ExperimentProvider";
 import { QuoteProvider } from "@/components/providers/QuoteProvider";
 import { AiProvider } from "@/components/ai/AiProvider";
@@ -55,6 +56,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <BotHealthProvider>
                 <PaperProvider>
                   <ExperimentProvider>
+                    <PaperStatusProvider>
                     <AiProvider>
                     <SignalFeedProvider>
                       <QuoteProvider>
@@ -73,6 +75,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                       </QuoteProvider>
                     </SignalFeedProvider>
                     </AiProvider>
+                    </PaperStatusProvider>
                   </ExperimentProvider>
                 </PaperProvider>
               </BotHealthProvider>

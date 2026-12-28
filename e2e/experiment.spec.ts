@@ -10,16 +10,16 @@ async function openActivity(page: Page) {
    three state chips, the Trades ledger and a trade's evidence, the Learn
    history, account separation, and the offline read-only state. */
 
-const now = new Date();
-const iso = (minAgo: number) => new Date(now.getTime() - minAgo * 60_000).toISOString();
+import { now, iso, counts, paper_health, engine, tick, batch } from "./paper-case";
 
 const overview = {
+  paper_health,
   lineage: "learner",
   experiment: { id: "learner-1", lineage: "learner", campaign: 1, mode: "live", status: "active", status_reason: null, capital: 10000, started_at: iso(60 * 24 * 3), data_label: "delayed", execution_clock: "delayed_market" },
   risk: { capital: 10000, riskPerTrade: 100, totalOpenRisk: 200, dailyLoss: 400, maxDrawdown: 2000 },
   account: {
     equity: 9984.6, realized: -18.2, unrealized: 2.8, unpriced_positions: 0, peak: 10012, day_key: "2026-10-07", day_start_equity: 10000,
-    daily_pnl: -15.4, open_risk: 61.2, day_halted: false, locked_at: null, stale_symbols: [], last_ok_tick_at: iso(6), updated_at: iso(6), data_as_of: iso(20), backlog_count: 0,
+    daily_pnl: -15.4, open_risk: 61.2, day_halted: false, locked_at: null, stale_symbols: [], last_ok_tick_at: iso(5), updated_at: iso(4), data_as_of: iso(47), backlog_count: 0,
   },
   model: { version_id: "learner-1:v1-take-all", previous_version_id: null, since: iso(60 * 24 * 3), kind: "take_all", spec: {}, status: "adopted" },
   open_positions: [
@@ -39,8 +39,8 @@ const overview = {
   campaign_totals: { closed: 5, net: -18.2, wins: 2, fees: 12 },
   lifetime: { campaigns: 1, closed: 5, net: -18.2, first_start: iso(60 * 24 * 3) },
   latest_learning: { id: 4, kind: "rejected", from_version: "learner-1:2026-W40:c1", to_version: null, reason: "beatsIncumbent, beatsRandom", created_at: iso(60 * 24) },
-  last_runs: { tick: { status: "ok", started_at: iso(6), finished_at: iso(6), message: "Watching", quota_level: "normal", counts: {} } },
-  last_success: { tick: iso(6) },
+  last_runs: { tick: { status: "ok", started_at: iso(5), finished_at: iso(4), message: "Watching", quota_level: "normal", counts } },
+  last_success: { tick: iso(4) },
   quota_level: "normal",
   equity_eod: [],
   recent_decisions: [{ id: 9, opportunity_key: "A:zone-v5:MES:1", action: "take", reason: "taken", qty: 1, decided_at: iso(32), position_status: "open", net: null }],
@@ -80,12 +80,16 @@ const learning = {
   latest_dataset: { id: "dataset-test", built_at: iso(60), cutoff: iso(60), row_count: 190, rows_hash: "test" },
 };
 
-async function stub(page: Page, hist: unknown[] = [history]) {
+async function stub(page: Page, hist: unknown[] = [history], audit = false) {
+  if (!audit) await page.clock.setFixedTime(now);
   await page.route("**/api/events", (r) => r.fulfill({ json: { events: [], verified: true } }));
   await page.route("**/api/market?*", (r) => r.fulfill({ json: { price: 6001, previousClose: 5990, change: 11, dataTimestamp: now.toISOString(), bars: [] } }));
   await page.route("**/api/history?*", (r) => r.fulfill({ json: { bars: [] } }));
   await page.route("https://*.neon.tech/**/rest/v1/**", (r) => {
     const path = new URL(r.request().url()).pathname;
+    if (path.endsWith("/engine_runs")) return r.fulfill({ json: [engine] });
+    if (path.endsWith("/experiment_runs")) return r.fulfill({ json: [tick] });
+    if (path.endsWith("/experiment_source_batches")) return r.fulfill({ json: [batch] });
     if (path.endsWith("/experiment_overview")) return r.fulfill({ json: [overview] });
     if (path.endsWith("/experiment_learning")) return r.fulfill({ json: [learning] });
     if (path.endsWith("/experiment_trades")) return r.fulfill({ json: [trade] });
@@ -151,7 +155,7 @@ for (const width of [320, 390]) test(`${width}px Today shortcuts and trade break
   const summary = page.getByRole("region", { name: "Trade summary" });
   await expect(summary).toContainText("5 closed");
   await expect(summary).toContainText("2 won");
-  await expect(summary).toContainText("3 lost");
+  await expect(summary).toContainText("3 other finishes");
   await expect(summary).toContainText("1 open");
   expect(await noSideways(page)).toBe(true);
 });
@@ -281,8 +285,8 @@ test("Trades lists bot decisions and a trade shows its evidence", async ({ page 
   // The rule and saved values are folded; they load when opened.
   await expect(page.getByRole("region", { name: "Why it entered" })).toHaveCount(0);
   await page.getByText(/Why it entered · the rule/).click();
-  await expect(page.getByRole("region", { name: "Why it entered" })).toContainText("frozen control");
-  await expect(page.getByRole("region", { name: "What was learned" })).toContainText("One result is not a pattern");
+  await expect(page.getByRole("region", { name: "Why it entered" })).toContainText("The original rule accepts every eligible idea within the risk limits");
+  await expect(page.getByRole("region", { name: "What was learned" })).toContainText("A disciplined trade can still lose.");
   expect(await noSideways(page)).toBe(true);
 });
 
@@ -426,7 +430,7 @@ const auditFunnel = { dateKey: "2026-10-09", computedAt: auditAt, bars: { MES: 8
 async function auditStub(page: Page) {
   await page.clock.install({ time: new Date(auditAt) });
   await page.addInitScript(() => localStorage.setItem("aegis.displayZone.v1", "IST"));
-  await stub(page);
+  await stub(page, [history], true);
   await page.route("https://*.neon.tech/**/rest/v1/**", async r => {
     const url = new URL(r.request().url()), path = url.pathname;
     if (path.endsWith("/engine_runs")) return r.fulfill({ json: auditRuns });
@@ -439,8 +443,8 @@ for (const width of [320, 390]) test(`${width}px activity distinguishes accepted
   await page.setViewportSize({ width, height: 900 });
   await auditStub(page);
   await page.route("**/experiment_overview?*", r => r.fulfill({ json: [{ ...overview,
-    last_runs: { tick: { ...overview.last_runs.tick, counts: { sourceSettlementSeconds: 1800,
-      sourceAvailable: { MES: Date.parse(auditAt) / 1000, MNQ: Date.parse(auditAt) / 1000 } } } } }] }));
+    last_runs: { tick: { ...overview.last_runs.tick, finished_at: auditAt, counts: { sourceSettlementSeconds: 1800,
+      sourceAvailable: { MES: Date.parse(auditAt) / 1000 - 900, MNQ: Date.parse(auditAt) / 1000 - 900 } } } } }] }));
   await page.route("**/experiment_trades?*", r => r.fulfill({ json: [
     { ...trade, id: 1, decided_at: auditAt },
     { ...trade, id: 2, decided_at: auditAt, position_status: "pending_fill", fill_ts: null },
@@ -523,9 +527,9 @@ test("a skipped trade keeps its separate practice result and masks it in privacy
   await page.route("**/rest/v1/experiment_trades?*", r => r.fulfill({ json: [{ ...trade, action: "skip", reason: "model-skip", position_status: null, net: null }] }));
   await page.goto("/trades/7");
   const section = page.getByRole("region", { name: "What was learned" });
-  await expect(section).toContainText("every idea is also scored as one contract: −$36.80 after costs. That score is kept apart from the account.");
+  await expect(section).toContainText("Hypothetical result for 2 contracts · −$36.80 after costs. That score is kept apart from the account.");
   await page.getByRole("button", { name: "Hide money figures" }).click();
-  await expect(section).toContainText("scored as one contract: ••••");
+  await expect(section).toContainText("Hypothetical result for 2 contracts · ••••");
   await expect(section).not.toContainText("$36.80");
 });
 test("activity preserves saved counts after a failed refresh and retries", async ({ page }) => {
