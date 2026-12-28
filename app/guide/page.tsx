@@ -95,7 +95,7 @@ export default function GuidePage() {
           <li><b>Trade rows.</b> A waiting or cancelled order has no booked gain. A skipped trade can have a hypothetical result for a different size. That result never changes the balance. A loss can follow the rules perfectly.</li>
           <li><b>Find a trade.</b> Use All, Taken, Skipped, Open, Closed or Past campaigns. Open At decision to replay only what was known then with the result hidden.</li>
           <li><b>Is it learning?</b> Check the rule in charge. A completed training job alone does not mean a better version took over.</li>
-          <li><b>Market tiles.</b> Each price shows its change since yesterday&apos;s settle, marked &ldquo;today&rdquo;. Tap a tile to open its chart.</li>
+          <li><b>Market tiles.</b> Each price shows its change since yesterday&apos;s settle, marked &ldquo;today&rdquo;. Tap a market name for its meaning or the price for its chart.</li>
           <li><b>Market clock and price range.</b> Chart shows time left in the entry window. Its ring follows that window, including early closes. The price range marks the last close between the low and high of the loaded candles. The dates below say which period it covers. It is not a forecast.</li>
           <li><b>Find a tool.</b> In More, search for a tool by name or what it does. Clear the search to see all tools and the settings. These display settings stay on your device.</li>
           <li><b>Learning progress.</b> On Learn, the ring counts usable examples toward the 50 needed to start training. It is not a score of skill or profitability. A fair review and fresh confirmation need more evidence.</li>
@@ -474,7 +474,7 @@ export default function GuidePage() {
       </section>
 
       <p className={styles.foot}>
-        Matches the app as of 2026-12-28 (Verified checks, account limits, weekly verdict and stored AI checks). A printable version of this guide lives in
+        Matches the app as of 2026-12-28 (Verified checks, market shortcuts, weekly verdict and stored AI checks). A printable version of this guide lives in
         the project as{" "}
         <a href="https://github.com/veerpatta/aegis-futures-lab/blob/main/docs/user-manual.pdf" target="_blank" rel="noreferrer">
           docs/user-manual.pdf

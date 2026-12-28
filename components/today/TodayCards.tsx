@@ -200,7 +200,7 @@ export function LearningCard() {
   const o = exp.data;
   const state = o?.latest_learning || o?.last_runs.review ? learningState(o) : null;
   return (
-    <Link href="/brain" className={`${page.card} ${s.learn} pressSm`} aria-label="Learning">
+    <Link href="/brain" className={`${page.card} ${s.learn} pressSm`}>
       <div className={s.learnHead}>
         <h2 className={page.cardTitle}>Is it learning?</h2>
         <span className={page.chev} aria-hidden>›</span>
@@ -227,14 +227,17 @@ export function MarketsCard({ now }: { now: number | null }) {
           const q = quotes[symbol];
           const pct = q && q.previousClose ? (q.change / q.previousClose) * 100 : null;
           return (
-            <Link key={symbol} href={`/markets?symbol=${symbol}`} className={`${page.card} ${s.quote} pressSm`} aria-label={`${MARKET_NAMES[symbol]} chart`}>
+            <div key={symbol} className={`${page.card} ${s.quote}`}>
               <span className={s.quoteName}><Term k={symbol === "MES" ? "mes" : "mnq"}>{MARKET_NAMES[symbol]}</Term></span>
-              <b className="num">{q ? q.price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}</b>
-              <span className={pct === null ? page.dim : pct >= 0 ? page.good : page.bad}>
-                {pct === null ? "—" : `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%`} <small className={page.note}>today</small>
-              </span>
-              <Sparkline points={(q?.bars ?? []).map((b) => ({ t: b.time, y: b.close }))} label={`${MARKET_NAMES[symbol]} delayed price history`} tone={pct === null ? "blue" : pct >= 0 ? "good" : "bad"} />
-            </Link>
+              <Link className={`${s.quotePrice} pressSm`} href={`/markets?symbol=${symbol}`}>
+                <span className={s.readOut}>{MARKET_NAMES[symbol]} chart </span>
+                <b className="num">{q ? q.price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}</b>
+                <span className={pct === null ? page.dim : pct >= 0 ? page.good : page.bad}>
+                  {pct === null ? "—" : `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%`} <small className={page.note}>today</small>
+                </span>
+                <Sparkline points={(q?.bars ?? []).map((b) => ({ t: b.time, y: b.close }))} label={`${MARKET_NAMES[symbol]} delayed price history`} tone={pct === null ? "blue" : pct >= 0 ? "good" : "bad"} />
+              </Link>
+            </div>
           );
         })}
       </div>

@@ -112,6 +112,11 @@ for (const width of [360, 390, 1440]) test(`${width}px · first glance, keyboard
   expect(api.reads.some(u => /shadow_scores|scheduler_|experiment_learning/.test(u.pathname))).toBe(false);
   await fit(page);
   await shot(page, `${width}-today`);
+  const market = region(page, "Markets");
+  const glossary = market.getByRole("button", { name: /Nasdaq micro/ });
+  expect((await glossary.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+  await expect(market.locator("a button")).toHaveCount(0);
+  await expect(market.getByRole("link", { name: /Nasdaq micro chart/ })).toHaveAttribute("href", "/markets?symbol=MNQ");
   const action = card.getByRole("link", { name: /View last decision/ });
   for (let i = 0; i < 25 && !(await action.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press("Tab");
   await expect(action).toBeFocused();
@@ -174,10 +179,16 @@ test("cold start, outage, limits, expired permission, invalid read, retry and ve
   for (const [state, title] of [
     ["watch", "Waiting for independent confirmation"], ["delivery", "The alert could not be delivered"],
     ["stale", "Prices are out of date"], ["lock", "Practice account locked"],
-    ["noApproval", "Schedule unverified"], ["partial", "Update unavailable"], ["error", "Update unavailable"],
+    ["noApproval", "Schedule unverified"], ["partial", "Update unavailable"], ["normal", "No new setup"], ["error", "Update unavailable"],
   ] as const) {
+    // Wait for this read, even when two different failures share the same
+    // user-facing wording. Otherwise a later fixture can satisfy an older request.
     api.state = state;
+    const nextRead = page.waitForResponse(r => new URL(r.url()).pathname.endsWith("/experiment_overview"));
     await refresh(page);
+    const reply = await nextRead;
+    expect(reply.status()).toBe(state === "error" ? 403 : 200);
+    await reply.finished();
     await expect(card.getByRole("status")).toContainText(title);
     if (state === "lock") {
       await card.getByRole("button", { name: /Review limits/ }).click();

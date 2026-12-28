@@ -59,7 +59,7 @@ export default function AppHeader() {
   return (
     <>
       <header className={styles.bar}>
-        <Link href="/" className={styles.brand} aria-label="Aegis home">
+        <Link href="/" className={styles.brand} title="Aegis home">
           <span className={styles.mark} aria-hidden>
             ◆
           </span>

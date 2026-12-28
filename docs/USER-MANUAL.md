@@ -39,7 +39,7 @@ Any word with a dotted underline can be tapped for a short meaning. Close a shee
 - **Trade rows.** A waiting or cancelled order has no booked gain. A skipped trade can have a hypothetical result for a different size. That result never changes the balance. A loss can follow the rules perfectly.
 - **Find a trade.** Use All, Taken, Skipped, Open, Closed or Past campaigns. Open At decision to replay only what was known then with the result hidden.
 - **Is it learning?** Check the rule in charge. A completed training job alone does not mean a better version took over.
-- **Market tiles.** Each price shows its change since yesterday's settle, marked "today". Tap a tile to open its chart.
+- **Market tiles.** Each price shows its change since yesterday's settle, marked "today". Tap a market name for its meaning or the price for its chart.
 - **Market clock and price range.** Chart shows time left in the entry window. Its ring follows that window, including early closes. The price range marks the last close between the low and high of the loaded candles. The dates below say which period it covers. It is not a forecast.
 - **Find a tool.** In More, search for a tool by name or what it does. Clear the search to see all tools and the settings. These display settings stay on your device.
 - **Learning progress.** On Learn, the ring counts usable examples toward the 50 needed to start training. It is not a score of skill or profitability. A fair review and fresh confirmation need more evidence.
@@ -302,4 +302,4 @@ iPhone: open the site in Safari, tap Share, then Add to Home Screen. Android: op
 
 ---
 
-*Manual version: matches the app as of 2026-12-28 (Verified checks, account limits, weekly verdict and stored AI checks). If the app has changed since, the in-app Guide is the source of truth.*
+*Manual version: matches the app as of 2026-12-28 (Verified checks, market shortcuts, weekly verdict and stored AI checks). If the app has changed since, the in-app Guide is the source of truth.*
