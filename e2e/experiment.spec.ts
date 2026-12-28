@@ -194,7 +194,7 @@ for (const width of [320, 390, 430])
     await expect(account).toContainText("$9,984.60");
     await expect(account).toContainText("Pretend money");
     // The day in the app's own words, built only from the record.
-    await expect(page.getByRole("region", { name: "Today in plain words" })).toContainText("trades finished today (1 won, 1 lost)");
+    await expect(page.getByRole("region", { name: "Today in plain words" })).toContainText("trades finished today (1 won, 1 did not gain)");
     await expect(page.getByRole("link", { name: "Learning" })).toContainText("Candidate rejected");
     await expect(page.getByRole("region", { name: "Practice money" })).toHaveCount(0);
     expect(await noSideways(page)).toBe(true);

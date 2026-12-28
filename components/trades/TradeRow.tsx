@@ -56,7 +56,7 @@ export function TradeRow({ row }: { row: ExpTradeRow }) {
           {taken && row.qty > 1 ? ` · ${row.qty}` : ""}
         </b>
         <small>
-          {methodName(row.idea?.strategy)} · {stampIn(Date.parse(row.decided_at) / 1000, zone)}
+          {row.provenance === "replay" ? "Replay · " : row.provenance === "synthetic" ? "Test · " : row.provenance === "late" ? "Late · " : row.provenance === "prospective" ? "Timely · " : ""}{methodName(row.idea?.strategy)} · {stampIn(Date.parse(row.decided_at) / 1000, zone)}
         </small>
       </span>
       <span className={s.side}>

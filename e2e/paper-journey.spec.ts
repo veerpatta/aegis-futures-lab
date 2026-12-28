@@ -20,7 +20,7 @@ const reviewed = {
   changes: learning.changes.slice(1),
 };
 const current = {
-  ...overview, open_positions: [], latest_learning: null,
+  ...overview, open_positions: [], latest_learning: null, today_reasons:{taken:7},
   account: { ...overview.account, equity: 10041.6, realized: 41.6, unrealized: 0, daily_pnl: 41.6, open_risk: 0, peak: 10072 },
   today: { closed: 7, net: 41.6, wins: 3 },
   campaign_totals: { closed: 7, net: 41.6, wins: 3, fees: 16.8 },
@@ -71,6 +71,7 @@ async function setup(page: Page, width = 360, initial: State = "normal") {
         return reply((q.get("order")?.includes("desc") ? ordered.reverse() : ordered).slice(0, 5).map(net => ({ net })), 7);
       }
       case "experiment_trades":
+        if(q.has("session_key"))return reply(ledger,state==="short"?8:7);
         if (q.get("select")?.includes("shadow_qty")) {
           if (state === "duplicate") return reply([...ledger.slice(0, -1), ledger[0]]);
           return reply(ledger, state === "short" ? 8 : 7);
@@ -92,7 +93,7 @@ const shot = async (page: Page, name: string) => {
   if (process.env.AEGIS_PROOF_DIR) await page.screenshot({ path: `${process.env.AEGIS_PROOF_DIR}/fixture-${name}.png`, animations: "disabled" });
 };
 
-for (const width of [360, 390, 1440]) test(`${width}px · first glance, keyboard decision, results and hidden figures`, async ({ page }) => {
+for (const width of [360, 390, 430, 768, 1440]) test(`${width}px · first glance, keyboard decision, results and hidden figures`, async ({ page }) => {
   const api = await setup(page, width);
   await page.goto("/");
   await expect(page.getByText(/Virtual money only/).first()).toBeVisible();
@@ -106,7 +107,13 @@ for (const width of [360, 390, 1440]) test(`${width}px · first glance, keyboard
   await expect(balance).toContainText("$32.00");
   await expect(balance).toContainText("$20.60");
   expect(await balance.ariaSnapshot()).toContain("7 finished trades");
-  const history = api.reads.filter(u => u.pathname.endsWith("/experiment_trades"));
+  await expect(balance).toContainText("Replay · 1 idea, 1 closed");
+  await expect(region(page,"Today in plain words")).toContainText("6 timely, 1 replay");
+  const day=api.reads.filter(u=>u.searchParams.has("session_key"));
+  expect(day).toHaveLength(1);
+  expect(day[0].searchParams.get("session_key")).toBe("eq.2026-10-07");
+  expect(day[0].searchParams.get("select")).toBe("id,action,provenance,position_status,net");
+  const history = api.reads.filter(u => u.pathname.endsWith("/experiment_trades")&&!u.searchParams.has("session_key"));
   expect(history.map(u => u.searchParams.get("limit"))).toEqual(["3"]);
   expect(history[0].searchParams.get("select")).not.toMatch(/features|shadow_|(^|,)idea(,|$)/);
   expect(api.reads.some(u => /shadow_scores|scheduler_|experiment_learning/.test(u.pathname))).toBe(false);
@@ -140,6 +147,15 @@ for (const width of [360, 390, 1440]) test(`${width}px · first glance, keyboard
   await expect(region(page, "Weekly verdict")).toContainText("$41.60");
   await expect(region(page, "Rule comparison")).toContainText("4 of 60 timely results");
   await expect(region(page, "System checks")).toContainText("No new learner decision");
+  const details=region(page,"Insights");
+  await expect(details).toContainText("on 7 closes");
+  for(const summary of await details.locator("summary").all()) await summary.press("Enter");
+  await expect(details.getByText("Average win and loss")).toBeVisible();
+  await fit(page);
+  await details.scrollIntoViewIfNeeded();
+  await shot(page,`${width}-insights`);
+  await region(page,"Weekly verdict").getByText("Weekly evidence and repeated patterns").click();
+  await expect(region(page,"Weekly verdict")).toContainText("6 timely, 1 replay");
   const candidate = region(page, "Candidates");
   await candidate.locator("summary", { hasText: "Ideas since registration" }).click();
   await expect(candidate).toContainText("Only 5 timely");
@@ -148,7 +164,7 @@ for (const width of [360, 390, 1440]) test(`${width}px · first glance, keyboard
   await shot(page, `${width}-learn`);
   await page.getByRole("button", { name: "Hide money figures" }).click();
   await expect(markets).toContainText("••••");
-  for (const area of [markets, region(page, "Weekly verdict")]) expect(await area.ariaSnapshot()).not.toMatch(/\$\d|49\.00|90\.60/);
+  for (const area of [markets, details, region(page, "Weekly verdict")]) expect(await area.ariaSnapshot()).not.toMatch(/\$\d|49\.00|90\.60/);
   await page.goto("/");
   await expect(balance).toContainText("••••");
   await balance.locator("summary").click();
@@ -244,4 +260,11 @@ test.describe("double scale", () => {
       }
     }
   });
+});
+
+test("The full day must match even if the short list looks complete", async ({page})=>{
+  await setup(page,390,"short");
+  await page.goto("/");
+  await expect(region(page,"Virtual account")).toContainText("timing unconfirmed");
+  await expect(region(page,"Today in plain words")).toContainText("could not be confirmed");
 });

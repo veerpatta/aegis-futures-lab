@@ -12,7 +12,7 @@ import type { ExpTradeRow } from "@/lib/experiment/view";
 export type TradeFilter = "all" | "taken" | "skipped" | "open" | "closed" | "earlier";
 
 export const TRADE_COLUMNS =
-  "id,decision_key,symbol,side,decided_at,provenance,action,reason,qty,model_version_id,position_status,cancel_reason,exit_reason,exit_ts,net,stale,mode,campaign,execution_clock,observed_at,recorded_at,strategy:idea->>strategy,fill_price,fill_ts,mark,mark_ts,exit_price";
+  "id,session_key,decision_key,symbol,side,decided_at,provenance,action,reason,qty,model_version_id,position_status,cancel_reason,exit_reason,exit_ts,net,stale,mode,campaign,execution_clock,observed_at,recorded_at,strategy:idea->>strategy,fill_price,fill_ts,mark,mark_ts,exit_price";
 
 export function useTrades(filter: TradeFilter, pageSize: number) {
   const exp = useExperiment();

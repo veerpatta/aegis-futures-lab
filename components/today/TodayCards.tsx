@@ -32,7 +32,8 @@ import { useTrades } from "@/components/trades/useTrades";
 import { EquityChart, Sparkline } from "@/components/widgets/TradingWidgets";
 import BottomSheet, { SheetClose } from "@/components/ui/BottomSheet";
 import { Term } from "@/components/ui/Glossary";
-import { todayRecap } from "@/lib/plain/recap";
+import type { useDay } from "./useDay";
+type Split = ReturnType<typeof useDay>;
 import { aiSummaryLine } from "@/lib/plain/ai";
 import { EXP_BADGE_LONG, EXP_WHY, LEARNING_WORDS, expLimits, versionName } from "@/lib/plain/experiment";
 import { MARKET_NAMES } from "@/lib/plain/idea";
@@ -73,6 +74,7 @@ export function StatusCard({ now, onRules }: { now: number | null; onRules: () =
         {next && <span>Next approved check · <b>{stampIn(next, zone)}</b></span>}
         {!schedule && !["loading", "empty", "failure", "offline"].includes(key) && <span>Test window unconfirmed</span>}
       </div>
+      {key !== "loading" && <p className={s.statusDetail}>{risk || trouble ? "Review the recorded reason before relying on these results." : key==="offline" ? "No action can be queued offline." : ["stale","unknown","expired","paused","job","failure"].includes(key) ? "No money is at stake. Learn shows the last completed checks." : "No action needed. Only approved checks can add new decisions."}</p>}
       <div className={s.actions}>
         {key === "failure" ? <button type="button" className={s.mainAction} onClick={requestRefresh}>Try again</button> :
           key === "offline" ? <span>Reconnect to refresh</span> :
@@ -88,7 +90,7 @@ export function StatusCard({ now, onRules }: { now: number | null; onRules: () =
   );
 }
 
-export function BalanceCard({ now, rules, setRules }: { now: number | null; rules: boolean; setRules: (open: boolean) => void }) {
+export function BalanceCard({ now, rules, setRules, split }: { split: Split; now: number | null; rules: boolean; setRules: (open: boolean) => void }) {
   const exp = useExperiment();
   const { mask, privacy } = usePrivacy();
   const { zone } = useZone();
@@ -124,11 +126,13 @@ export function BalanceCard({ now, rules, setRules }: { now: number | null; rule
           </>}
           {a.unpriced_positions > 0 && <p className={page.warning}>{a.unpriced_positions} trade(s) lack a fresh price. The balance is an estimate.</p>}
           <dl className={s.ledger}>
-            <div><dt>Today · finished trades</dt><dd className={tone(today?.net)}>{today ? today.closed ? cash(today.net) : "None yet" : "Unknown"}</dd></div>
+            <div><dt>Today · {split && split.replay.closed && split.replay.closed===today?.closed ? "all replay" : split ? "finished trades" : "timing unconfirmed"}</dt><dd className={tone(today?.net)}>{today ? today.closed ? cash(today.net) : "None yet" : "Unknown"}</dd></div>
+            {split && (split.groups.length>1 || !split.replay.closed) && split.groups.map(g=><div key={g.name}><dt>{g.name} · {g.ideas} {g.ideas===1?"idea":"ideas"}, {g.closed} closed</dt><dd>{g.closed ? cash(g.net) : "—"}</dd></div>)}
             <div><dt>All runs · {o.lifetime?.closed ?? "—"} finished</dt><dd className={tone(o.lifetime?.net)}>{cash(o.lifetime?.net)}</dd></div>
             <div><dt>Largest fall from a high</dt><dd>{privacy ? mask("") : cash(info?.decline, false)}</dd></div>
             <div><dt>Risk still open</dt><dd>{cash(a.open_risk, false)}</dd></div>
           </dl>
+          {split && split.replay.ideas>0 && <p className={s.fragile}>Replay uses older prices processed later. Each close counts once. It earns no fresh evidence.</p>}
           <details className={s.more}>
             <summary>What these amounts mean</summary>
             <p>Pretend money only. This run started {dateShortIn(Date.parse(o.experiment.started_at) / 1000, zone)} with {cash(o.experiment.capital, false)}. Its balance includes {cash(a.unrealized)} on unfinished trades.</p>
@@ -153,16 +157,16 @@ export function BalanceCard({ now, rules, setRules }: { now: number | null; rule
 }
 
 /** This is deterministic even for the signed-in owner. */
-export function StoryCard({ now }: { now: number | null }) {
+export function StoryCard({ now, split }: { split: Split; now: number | null }) {
   const { data: o } = useExperiment();
-  const { mask } = usePrivacy();
   if (now === null || !o?.account) return null;
   const current = o.account.day_key === tradingDayKey(now);
   return (
     <section className={page.card} aria-label="Today in plain words">
       <h2 className={page.cardTitle}>Today in plain words</h2>
       <p className={s.story}>
-        {current ? todayRecap(o, now, n => mask(money(n))).join(" ") :
+        {current && o.today && o.today.closed>0 && `${o.today.closed} ${o.today.closed===1?"trade":"trades"} finished today (${o.today.wins} won, ${o.today.closed-o.today.wins} did not gain). `}
+        {current ? split ? `On ${o.account?.day_key} in New York, ${split.ideas} ideas reached the bot. ${split.prospective.ideas} timely, ${split.replay.ideas} replay, ${split.late.ideas} late and ${split.synthetic.ideas} test. ${split.skipped} skipped, ${split.cancelled} cancelled, ${split.open} open and ${split.pending} waiting for a fill.` : "The full day’s timing could not be confirmed. Recent trades alone cannot explain the day." :
           "There is no account update for this trading day. The balance is from the previous record."}
       </p>
     </section>
@@ -170,8 +174,7 @@ export function StoryCard({ now }: { now: number | null }) {
 }
 
 /** What did the bot do? The last three decisions, taken or skipped. */
-export function LatestTrades() {
-  const trades = useTrades("all", 3);
+export function LatestTrades({trades}:{trades:ReturnType<typeof useTrades>}) {
   return (
     <section className={page.stack} aria-label="Latest trades">
       <div className={page.sectionHead}>
@@ -207,7 +210,8 @@ export function LearningCard() {
       </div>
       <p><span className={s.label}>In charge</span> {versionName(o?.model?.version_id)}{o?.model?.since ? ` · since ${dateShortIn(Date.parse(o.model.since) / 1000, zone)}` : ""}</p>
       <p><span className={s.label}>Now</span> {state ? LEARNING_WORDS[state.state] : "Review unconfirmed"}</p>
-      <p className={s.aiLine}><span aria-hidden>✦</span> AI off for trading. {ai.primary ? aiSummaryLine(ai.primary) : "No study result confirmed."}</p>
+      <p>Last recorded lesson · {o?.latest_learning?.kind==="rejected" ? "A candidate failed its tests." : o?.last_runs.review?.status==="error" ? "Review failed. No improvement confirmed." : "See the saved review in Learn."}</p>
+      <p className={s.aiLine}><span aria-hidden>✦</span> AI off for trading. Historical study only. {ai.primary ? aiSummaryLine(ai.primary) : "No study result confirmed."}</p>
     </Link>
   );
 }

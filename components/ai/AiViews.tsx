@@ -19,6 +19,7 @@ const chipTone = { amber: page.chip_amber, green: page.chip_green, red: page.chi
 
 function StudyBoard({ study }: { study: AiStudyScore }) {
   const { mask } = usePrivacy();
+  const {zone}=useZone();
   const v = AI_VERDICT_WORDS[study.verdict];
   if (study.status === "waiting-for-model")
     return (
@@ -36,6 +37,7 @@ function StudyBoard({ study }: { study: AiStudyScore }) {
         <b>{aiModelName(study.model)}</b>
         <span className={`${page.chip} ${chipTone[v.tone]}`}>{v.label}</span>
       </div>
+      <p className={page.note}>Historical · {study.startedAt ? dateShortIn(Date.parse(study.startedAt)/1000,zone) : "Start unknown"} · {study.calls} recorded answers, {study.resolved} settled. End date, eligible total, missing responses and errors require the private study history.</p>
       <p className={page.note}>{aiProgress(study)}. {v.detail}</p>
       {study.resolved > 0 && (
         <dl className={s.compare}>
@@ -65,7 +67,7 @@ export function AiScoreCard() {
         <span className={`${page.chip} ${page.chip_dim}`}>Off · past results</span>
       </div>
       <p className={s.lede}>
-        The app compares recorded opinions with taking every eligible idea and with random picks, after simulated costs.
+        Current availability is unknown. Inference is off. The app compares recorded opinions with taking every eligible idea and with random picks, after simulated costs.
         A missing opinion contributes no result. These tests have no control over trades.
       </p>
       {ai.scoreboard === null ? (

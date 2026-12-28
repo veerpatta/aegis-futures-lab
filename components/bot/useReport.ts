@@ -9,7 +9,7 @@ import { useExperiment } from "@/components/providers/ExperimentProvider";
 
 const LIMIT = 1000;
 const columns = "experiment_id,decision_key,opportunity_key,session_key,decided_at,info_cutoff,symbol,action,reason,provenance," +
-  "net,fees,position_status,exit_ts,shadow_status,shadow_qty,shadow_net_per_contract,paused:idea->>sourcePaused,frozen:features->>symbol";
+  "net,fees,position_status,exit_ts,shadow_status,shadow_qty,shadow_net_per_contract,exit_reason,ambiguous,gross,stale,method:features->>strategy,regime:features->>regime,signal:features->>signal_ts,paused:idea->>sourcePaused,frozen:features->>symbol";
 
 // Learn only. Read a small projection when the ledger or candidate set
 // changes. An incomplete page must never supply a total or a zero.

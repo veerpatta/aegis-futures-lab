@@ -69,7 +69,7 @@ export function OwnerHealth({ userId }: { userId: string }) {
       const a = study.stats;
       return <section key={study.id} className={s.study}>
         <h3 className={page.cardTitle}>{study.label}</h3>
-        <p className={page.note}>{study.id} · {study.prompt}</p>
+        <p className={page.note}>{study.id} · Historical evaluation only</p>
         {!a ? <p className={page.note}>Registration unverified. No comparison shown.</p> : <>
           <p>{a.started === null ? "Study not started" : `Study from ${date(a.started)}`} · {a.cause}</p>
           <p>Last recorded attempt · {date(a.attempted)}<br />Last valid opinion · {date(a.lastValid)}
@@ -83,6 +83,6 @@ export function OwnerHealth({ userId }: { userId: string }) {
         </>}
       </section>;
     })}
-    {result && <p className={page.note}>One simulated contract per matched idea. Missed answers are excluded. Availability checks and errors do not measure accuracy. No new attempt is scheduled here.</p>}
+    {result && <p className={page.note}>Current availability is unknown. Stored configuration cannot show that a model is useful. One simulated contract per matched idea. Missed answers are excluded. Availability checks and errors do not measure accuracy. No new attempt is scheduled here.</p>}
   </div>;
 }

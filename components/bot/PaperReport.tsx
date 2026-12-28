@@ -1,5 +1,6 @@
 "use client";
 
+import { Insights, WeeklyEvidence } from "./Insights";
 import Link from "next/link";
 import { useAi } from "@/components/ai/AiProvider";
 import { useBotHealth } from "@/components/providers/BotHealthProvider";
@@ -41,6 +42,10 @@ export function HealthSummary() {
   return <section className={card} aria-label="System checks">
     <h2 className={page.cardTitle} role="status">{status.title}</h2>
     <p>{status.detail}</p>
+    <p>Website · {!exp.online ? "Offline copy" : exp.failed ? "Account read failed" : exp.fromSnapshot || !exp.loadedAt ? "Checking connection" : "Online at last read"}</p>
+    <p>Scheduled checks · {schedule?.paused ? "Paused" : status.key==="expired" ? "Window ended" : status.verified ? "Verified for the last check" : "Unconfirmed"}</p>
+    {schedule?.verifiedAt && <p>Verified finish · {fmt(schedule.verifiedAt)}</p>}
+    <p>Training · {last("learn")} · Review · {last("review")}</p>
     <p>Last learner update · {fmt(stamp(o?.account?.last_ok_tick_at))}</p>
     <details>
       <summary>Price checks, training and review</summary>
@@ -61,8 +66,10 @@ export function HealthSummary() {
           `${fmt(schedule.window.start)} – ${fmt(schedule.window.end)}` : "Unknown. The public record cannot confirm permission for another check."}</dd></div>
         {([7, 28] as const).map(days => {
           const c = schedule?.coverage?.find(c => c.days === days);
+          const seen=schedule?.observations?.find(r=>r.days===days);
           return <div key={days}><dt>Last {days} days</dt><dd>{c ?
-            `${c.verified} verified of ${c.due} due. ${c.outside ?? "Unknown"} slots outside approval.` :
+            `${c.verified} verified of ${c.due} due. ${c.outside ?? "Unknown"} slots outside approval. Missing ${c.missing??"unknown"}, late ${c.late??"unknown"}, failed ${c.failed??"unknown"}, replay ${c.replay??"unknown"}, duplicates ${c.duplicates??"unknown"}.` :
+            seen ? `${seen.verified} verified, ${seen.late} late, ${seen.failed} failed, ${seen.replay} replay and ${seen.duplicates} duplicates. Expected and missing counts unknown.` :
             "Verified coverage and hours outside approved windows are unknown."}</dd></div>;
         })}
       </dl>
@@ -135,8 +142,10 @@ export function PaperReport({ d, report }: { d: ExpLearning | null; report?: Rep
       <dl className={s.line}>
         {verdictLines(digest, cash).map(([q, a]) => <div key={q}><dt>{q}</dt><dd>{a}</dd></div>)}
       </dl>
+      <WeeklyEvidence report={report} learning={d} asOf={asOf} />
       <p>Counts follow the simulated exit time. Older prices processed later can change a past week’s result.</p>
     </section>
+    <Insights report={report} capital={o.experiment.capital} />
     <section className={card} aria-label="Market comparison">
       <h2 className={page.cardTitle}>Both markets · this run</h2>
       {!report || !flow ? <p className={s.unknown}>{report === null ?

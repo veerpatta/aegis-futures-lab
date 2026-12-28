@@ -58,7 +58,21 @@ export function PaperStatusProvider({ children }: { children: React.ReactNode })
 
   // This optional field needs a separately approved, aggregated public view.
   // A mode, a publication or a cached authorization is never a substitute.
-  const schedule = SLOT_REPORT ? (o as { paper_health?: SlotReport } | null)?.paper_health ?? null : null;
+  const [aggregate,setAggregate]=useState<{at:number;value:SlotReport}>();
+  const at=exp.loadedAt;
+  const canRead=SLOT_REPORT && REPORTS && process.env.NEXT_PUBLIC_AEGIS_HEALTH_VIEW==="on" &&
+    exp.online && !exp.failed && !exp.fromSnapshot;
+  useEffect(()=>{
+    if(!canRead || !at)return;
+    let active=true;
+    async function read(){
+      const res=await getNeon().from("paper_health").select("summary").limit(1);
+      if(active && !res.error && res.data?.length===1) setAggregate({at:at!,value:res.data[0].summary});
+    }
+    void read().catch(()=>{ /* Do not reuse a previous authorization. */ });
+    return ()=>{active=false;};
+  },[at,canRead]);
+  const schedule = canRead ? (aggregate?.at===at ? aggregate?.value??null : null) : SLOT_REPORT ? (o as { paper_health?: SlotReport } | null)?.paper_health ?? null : null;
   const status = paperStatus({
     now: health.nowSec, overview: o, engine,
     proof: o && pair?.key === key && pair ? publicCheck(o, engine, pair.tick, pair.batch) : null,
