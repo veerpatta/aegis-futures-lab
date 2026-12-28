@@ -79,9 +79,9 @@ export function ExperimentProvider({ children }: { children: React.ReactNode }) 
     }
     busy.current = true;
     try {
-      const res = await getNeon().from("experiment_overview").select("*").eq("lineage", EXPERIMENT_LINEAGE).limit(1);
+      const res = await getNeon().from("experiment_overview").select("lineage,experiment,risk,account,model,open_positions,today_reasons,today,campaign_totals,lifetime,latest_learning,last_runs,last_success,quota_level,equity_eod,recent_decisions").eq("lineage", EXPERIMENT_LINEAGE).limit(1);
       if (res.error) throw new Error(res.error.message);
-      const row = (res.data?.[0] ?? null) as ExpOverview | null;
+      const row = res.data?.[0] ? { latest_trade: null, ...res.data[0] } as ExpOverview : null;
       if (!Array.isArray(res.data) || (row && !readable(row))) throw new Error("Incomplete account");
       setData(row);
       setFailed(false);

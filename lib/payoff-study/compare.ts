@@ -47,7 +47,7 @@ export function matchedPicks(rows: readonly Forecast[]) {
 
 // The split is based only on the predeclared session calendar. No outcome
 // (including whether an idea will fill or resolve) chooses its test fold.
-function walk(tape: Tape, control: Ledger) {
+export function walk(tape: Tape, control: Ledger) {
   const size = Math.floor(tape.sessions.length / (gates.folds + 1));
   const folds = [];
   const forecasts: Forecast[] = [];
@@ -72,15 +72,17 @@ function interval(rows: readonly { session: string }[], values: number[], task: 
   return sessionBootstrapMean(rows.map((r, i) => ({ session: r.session, value: values[i] })), gates.bootstrapB, seed(task), alpha);
 }
 
-function standalone(rows: (Forecast & { outcome: EvalRow })[], folds: number) {
+export function standalone(rows: (Forecast & { outcome: EvalRow })[], folds: number, family: number = PAYOFF.family.length) {
+  const alpha = gates.alpha / family;
+  const paired = (values: number[], task: string) => sessionBootstrapMean(rows.map((r,i)=>({session:r.session,value:values[i]})),gates.bootstrapB,seed(task),alpha);
   const ys = rows.map(r => r.outcome.win);
   const net = rows.map(r => r.outcome.net);
   const selected = rows.map((r, i) => r.take ? net[i] : 0);
   const c = rows.map((r, i) => ({ session: r.session, value: selected[i] }));
   const metrics: Metrics = {
     nOos: rows.length, nSessions: new Set(rows.map(r => r.session)).size, folds, alpha,
-    delta: interval(rows, selected.map((v, i) => v - net[i]), "incumbent"),
-    expectancy: interval(rows, selected, "no-trade"),
+    delta: paired(selected.map((v, i) => v - net[i]), "incumbent"),
+    expectancy: paired(selected, "no-trade"),
     randomPct: matchedRandomPercentile(rows.map(r => ({ session: r.session, value: r.outcome.net, take: r.take })),
       gates.randomR, seed("standalone-random")),
     stressP95: stressDrawdownP95(c, gates.stressR, seed("drawdown")),
@@ -91,12 +93,12 @@ function standalone(rows: (Forecast & { outcome: EvalRow })[], folds: number) {
   };
   return {
     metrics, diagnostics: verdictOf(metrics, PAYOFF.prereg),
-    vsAverage: interval(rows, rows.map((r, i) => selected[i] - (r.average ? net[i] : 0)), "average"),
+    vsAverage: paired(rows.map((r, i) => selected[i] - (r.average ? net[i] : 0)), "average"),
     reliability: calibration(rows.map(r => ({ p: r.p, win: r.outcome.win }))),
   };
 }
 
-function portfolio(ledger: Ledger, rows: readonly Forecast[]) {
+export function portfolio(ledger: Ledger, rows: readonly Forecast[]) {
   const selected = new Set(rows.map(r => r.key));
   const trades = [...ledger.positions.values()].filter(p => selected.has(p.decisionKey));
   // Use actual exit order (the engine fill sequence breaks timestamp ties).

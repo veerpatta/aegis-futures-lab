@@ -1,4 +1,6 @@
 "use client";
+import { useTrades } from "@/components/trades/useTrades";
+import { useDay } from "./useDay";
 
 /* Today — the one-glance screen (plan: docs/superpowers/plans/2026-11-07-free-ai-and-ui-revamp.md).
 
@@ -51,6 +53,8 @@ export default function TodayClient() {
     }
   };
 
+  const trades = useTrades("all", 3);
+  const split = useDay(nowSec,trades);
   const nextNews = useMemo(
     () =>
       events
@@ -70,11 +74,11 @@ export default function TodayClient() {
       <div className={s.grid}>
         <div className={s.col}>
           <StatusCard now={nowSec} onRules={() => setRules(true)} />
-          <BalanceCard now={nowSec} rules={rules} setRules={setRules} />
-          <StoryCard now={nowSec} />
+          <BalanceCard split={split} now={nowSec} rules={rules} setRules={setRules} />
+          <StoryCard split={split} now={nowSec} />
         </div>
         <div className={s.col}>
-          <LatestTrades />
+          <LatestTrades trades={trades} />
           <LearningCard />
           <MarketsCard now={nowSec} />
           {nextNews && (

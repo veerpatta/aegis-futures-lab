@@ -224,6 +224,11 @@ export default function GuidePage() {
         <p>Under each candidate, compare the last review with the ideas since it was registered. Only timely ideas scored by that version with a usable result can count toward fresh evidence. Replays stay separate. Unseen tests use later sessions held out from training.</p>
         <p>My learning notebook counts usable examples at the last recorded check. A repeat check can reuse the same examples. Possible check times show when a job could be requested. A time alone cannot guarantee delivery. Open the job log for recorded finishes.</p>
         <p>The payoff test asks if each idea’s target, stop and costs help make a better choice at the same estimated chance of winning. It has run only on made-up examples. It has no market result and cannot change a trade.</p>
+        <p>Today groups finished results by the New York trading day. Timely means the decision arrived within the allowed delay. Replay means older prices were processed later. Both count once toward the practice balance. Only timely decisions can earn fresh evidence. If the day’s records do not match, the timing stays unknown.</p>
+        <p>The website can work while scheduled checks are paused. An old price alone cannot tell you why. Look at System checks in Learn for the last confirmed work. If the next check is unknown, there is no confirmed time to wait for. No action is needed to protect real money.</p>
+        <p>Open a decision in Trades to see its journal. A stop can fill at a worse price than planned. A loss alone does not show a mistake. A skipped idea can show what a separate simulation did. That result never changes the balance.</p>
+        <p>In Learn, open Insights to compare gains, losses, trading days and market conditions. Small groups stay inconclusive. Weekly evidence separates when decisions were made from when trades finished. Hide money figures to hide the comparisons.</p>
+        <p>A second offline test made forecasts less extreme. It failed on made-up examples. Neither test can change the practice rule. AI study answers are historical. Trading works with AI off.</p>
         <h3 id="ai">Optional AI studies</h3>
         <p>The app works with AI off. Its summaries and trade stories come from saved facts. NVIDIA trial inference and AI-written notes are off in the deployed app, including for the owner. No paid model takes their place.</p>
         <p>Earlier studies compare answers with taking every eligible idea, matched random choices and doing nothing. A missing or late answer stays missing. A successful connection test is separate from a scored answer. A study cannot place orders or change the account.</p>
@@ -474,7 +479,7 @@ export default function GuidePage() {
       </section>
 
       <p className={styles.foot}>
-        Matches the app as of 2026-12-28 (Verified checks, source fills, decision cutoffs and stored AI checks). A printable version of this guide lives in
+        Matches the app as of 2026-12-28 (Aegis 2.0 · replay, journal, insights and weekly evidence). A printable version of this guide lives in
         the project as{" "}
         <a href="https://github.com/veerpatta/aegis-futures-lab/blob/main/docs/user-manual.pdf" target="_blank" rel="noreferrer">
           docs/user-manual.pdf

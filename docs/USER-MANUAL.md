@@ -117,6 +117,16 @@ My learning notebook counts usable examples at the last recorded check. A repeat
 
 The payoff test asks if each idea’s target, stop and costs help make a better choice at the same estimated chance of winning. It has run only on made-up examples. It has no market result and cannot change a trade.
 
+Today groups finished results by the New York trading day. Timely means the decision arrived within the allowed delay. Replay means older prices were processed later. Both count once toward the practice balance. Only timely decisions can earn fresh evidence. If the day’s records do not match, the timing stays unknown.
+
+The website can work while scheduled checks are paused. An old price alone cannot tell you why. Look at System checks in Learn for the last confirmed work. If the next check is unknown, there is no confirmed time to wait for. No action is needed to protect real money.
+
+Open a decision in Trades to see its journal. A stop can fill at a worse price than planned. A loss alone does not show a mistake. A skipped idea can show what a separate simulation did. That result never changes the balance.
+
+In Learn, open Insights to compare gains, losses, trading days and market conditions. Small groups stay inconclusive. Weekly evidence separates when decisions were made from when trades finished. Hide money figures to hide the comparisons.
+
+A second offline test made forecasts less extreme. It failed on made-up examples. Neither test can change the practice rule. AI study answers are historical. Trading works with AI off.
+
 ### Optional AI studies
 
 The app works with AI off. Its summaries and trade stories come from saved facts. NVIDIA trial inference and AI-written notes are off in the deployed app, including for the owner. No paid model takes their place.
@@ -302,4 +312,4 @@ iPhone: open the site in Safari, tap Share, then Add to Home Screen. Android: op
 
 ---
 
-*Manual version: matches the app as of 2026-12-28 (Verified checks, source fills, decision cutoffs and stored AI checks). If the app has changed since, the in-app Guide is the source of truth.*
+*Manual version: matches the app as of 2026-12-28 (Aegis 2.0 · replay, journal, insights and weekly evidence). If the app has changed since, the in-app Guide is the source of truth.*

@@ -25,6 +25,7 @@ import { outcomeLine, sideWord } from "./TradeRow";
 import dynamic from "next/dynamic";
 import { ENABLED } from "@/lib/session-strength/model";
 import Fold from "@/components/ui/Fold";
+import { journal } from "@/lib/paper-report/insights";
 import { tradeStory } from "@/lib/plain/recap";
 import TimeMachine from "./TimeMachine";
 import { TM_SUMMARY, TM_TITLE } from "@/lib/plain/timemachine";
@@ -99,6 +100,7 @@ export default function TradeDetail({ id }: { id: string }) {
   const shownResult = closed ? row.net : unrealized;
   const slipDollars = row.entry_slip == null || row.exit_slip == null ? null : (row.entry_slip + row.exit_slip) * pointValue(row.symbol) * (row.qty || 1);
   const idea = row.idea;
+  const entry = journal(row);
   const prov = PROVENANCE[row.provenance];
   const shadowNet = learningPracticeNet(row);
   const rule = row.model_version_id?.endsWith(":v1-take-all") ? "The original rule accepts every eligible idea within the risk limits." :
@@ -135,6 +137,8 @@ export default function TradeDetail({ id }: { id: string }) {
           !row.position_status ? "The order record is missing." : tradeStory(row, n => mask(money(n)))}</p>
         <h2>Would the alternative have helped?</h2>
         <p>{alternative}</p>
+        <p><strong>Journal · {entry.label}</strong> {entry.why} {entry.timing}</p>
+        <Link href="/brain#insights">Compare similar decisions →</Link>
       </section>
 
       <section className={`${page.card} ${visual.detailHero}`} aria-label="Result">

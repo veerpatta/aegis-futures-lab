@@ -69,6 +69,25 @@ Unverified past hours, outside-window hours, expected market breaks, replay,
 late and missing checks stay separate. No raw receipts or incident text
 belong in the public view or in a browser log.
 
+## Aegis 2.0
+
+A new optional standalone aggregate is staged in `ops/staged/paper-health.sql`.
+It returns only a fixed JSON summary. The existing public overview supplies
+the learner, training and review timestamps. No credentials or private
+relations are added to the app. Only after separate approval, grants and
+verification may `NEXT_PUBLIC_AEGIS_HEALTH_VIEW=on` select this view.
+Disable the read first and use `ops/staged/rollback-paper-health.sql` for
+a separately approved rollback. Missing approval history means the
+denominator is unknown even if observed counts are available.
+
+Today removes the unused latest-trade object. Reuse up to three existing
+rows only when the independently counted day, session, wins, closes and
+net reconcile. Four to sixteen decisions use a separate five-column
+projection of that day with an exact count. No larger history page is
+loaded. Above the cap, or on disagreement, retain the recorded total
+with timing unconfirmed. Learn carries the full reconciliation, conditions,
+weekly evidence and session resampling. See [release notes](RESEARCH-2.md).
+
 ## Prove
 
 Start with the failing checks in `tests/paper-regressions.test.ts` and

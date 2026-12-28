@@ -10,11 +10,14 @@ export interface PublicCheck {
   campaign: string; slot: number; build: string; published: number; finished: number;
   engine: number; cutoff: number; mes: number; mnq: number; settlement: number;
 }
+type Observed = { days:7|28; verified:number; late:number; failed:number; replay:number; duplicates:number };
 export type SlotReport = {
   asOf: number; build: string; window: Window | null; paused: boolean;
   verifiedSlot: number | null; watchSlot: number | null; incident: boolean | null;
-  failedStage: "source" | "market" | "publish" | "learner" | "forward" | "delivery" | null;
-  coverage?: { days: 7 | 28; due: number; verified: number; outside: number | null }[];
+  failedStage: "source" | "market" | "publish" | "learner" | "forward" | "delivery" | "unknown" | null;
+  verifiedAt?: number | null;
+  observations?: Observed[];
+  coverage?: { days: 7 | 28; due: number; verified: number; outside: number | null; missing?:number; failed?:number; replay?:number; duplicates?:number; late?:number }[];
 };
 export interface StatusInput {
   now: number | null; overview: ExpOverview | null; engine: EngineRunRow | null; proof: PublicCheck | null;
@@ -53,7 +56,7 @@ export function publicCheck(o: ExpOverview, engine: EngineRunRow | null, run?: T
     settlement, cutoff: c.dataAsOf };
 }
 
-const missed = { source: "The price check failed.", market: "Both markets could not be confirmed.",
+const missed = { unknown:"The latest check did not finish correctly.", source: "The price check failed.", market: "Both markets could not be confirmed.",
   publish: "Prices did not reach the learner.", learner: "The learner did not finish.",
   forward: "The separate comparison failed.", delivery: "The alert could not be delivered." };
 export function safeSchedule(s: SlotReport | null, now: number): SlotReport | null {
@@ -65,10 +68,18 @@ export function safeSchedule(s: SlotReport | null, now: number): SlotReport | nu
       !validSlot(s.verifiedSlot) || !validSlot(s.watchSlot) ||
       !(s.incident === null || typeof s.incident === "boolean") ||
       (s.failedStage !== null && !Object.hasOwn(missed, s.failedStage))) return null;
+  const count=(x:unknown)=>Number.isSafeInteger(x) && Number(x)>=0;
+  if (s.verifiedAt!=null && (!s.verifiedSlot || !Number.isFinite(s.verifiedAt) || s.verifiedAt<s.verifiedSlot ||
+      s.verifiedAt>s.asOf+1 || s.verifiedAt>s.verifiedSlot+DEADLINE)) return null;
+  if (s.observations!==undefined && (!Array.isArray(s.observations) || s.observations.length!==2 ||
+    s.observations.some((o,i)=>!o || o.days!==[7,28][i] ||
+      ![o.verified,o.late,o.failed,o.replay,o.duplicates].every(count) || o.late>o.verified))) return null;
   if (s.coverage !== undefined && (!Array.isArray(s.coverage) || s.coverage.length > 2 ||
       new Set(s.coverage.map(c => c?.days)).size !== s.coverage.length ||
       s.coverage.some(c => !c || ![7, 28].includes(c.days) || !Number.isSafeInteger(c.due) ||
         !Number.isSafeInteger(c.verified) || c.verified < 0 || c.verified > c.due ||
+        [c.missing,c.failed,c.late,c.duplicates,c.replay].some(n=>n!==undefined && !count(n)) ||
+        (c.late??0)>c.verified || c.verified+(c.missing??0)+(c.failed??0)+(c.replay??0)>c.due ||
         !(c.outside === null || (Number.isSafeInteger(c.outside) && c.outside >= 0))))) return null;
   return s;
 }
@@ -105,8 +116,10 @@ export function paperStatus(input: StatusInput) {
   if (haltedToday || (o.risk && a.open_risk >= o.risk.totalOpenRisk))
     return result("limit", "Risk limit reached", haltedToday ? "No more entries this trading day." : "Open trades already use the available risk.");
   if (o.quota_level === "essential") return result("quota", "Usage limit reached", "Optional work is paused. Check the last recorded jobs.");
+  if (s?.paused) return result("paused", "Scheduled checks paused", s.incident || s.failedStage ?
+    "Checks are off. The last problem still needs review." : "No test window is currently enabled. Prices will age while checks are off.");
   if (s?.failedStage || s?.incident) return result("incident", "A check needs attention", s.failedStage ? missed[s.failedStage] : "The independent check found a problem. Recovery has not been confirmed.", "attention");
-  if (s?.paused) return result("paused", "Scheduled checks paused", "No test window is currently enabled.");
+
   if (w && now < w.start) return result("upcoming", "Between test windows", "Waiting for the next approved check.");
   if (w && now >= w.end) return result("expired", "Test window ended", "No further check is authorized by this window.");
   if (engine?.status === "error" || tick?.status === "error" || input.componentFailed || tick?.status === "partial")
@@ -137,7 +150,9 @@ export function paperStatus(input: StatusInput) {
   const ages = (["MES", "MNQ"] as const).map(k => now - (available?.[k] ?? NaN));
   const old = states.includes("stale") || a.stale_symbols?.length || a.unpriced_positions || ages.some(age => age > STALE_BAR_AGE_MIN * MIN) ||
     (stamp(a.last_ok_tick_at) !== null && now - stamp(a.last_ok_tick_at)! > 45 * MIN);
-  if (old) return result("stale", "Prices are out of date", "The last account figures may be old. A new check is needed.", "attention");
+  if (old) return result("stale", s ? "Prices are out of date" : "Schedule unverified",
+    s ? "The last account figures may be old. A new check is needed." :
+      "Prices are out of date. Checks may be paused. The website cannot confirm another start.", "attention");
   if (!proof || !matched || !w || due !== proof.slot) return result("unknown", "Schedule unverified",
     proof ? "A check completed. The next approved check is unknown." : "There is no matching receipt for the latest price and learner check.");
   if (!verified)
