@@ -6,6 +6,7 @@ import { stepTick } from "@/lib/experiment/step";
 import { TAKE_ALL_V1 } from "@/lib/experiment/models";
 import { stableHash } from "@/lib/experiment/hash";
 import { BAR_SEC, flattenAtSession } from "@/lib/experiment/execution";
+import { nyAt } from "@/lib/experiment/synthetic";
 import { tradingDayKey } from "@/lib/time/ny";
 import { PAYOFF } from "./rules";
 import type { ExitPlan } from "./forecast";
@@ -31,9 +32,10 @@ export function verifyTape(tape: Tape) {
     if (last && f.session !== last && previous < flattenAtSession(last)) throw new Error("Incomplete session");
     sessions.add(f.session);
     for (const symbol of EXP_SYMBOLS) {
+      // The frozen fixture starts each trading day at 02:00 ET. Check the first chunk too.
+      if (f.session !== last) cursor[symbol] = nyAt(f.session, 120);
       for (const b of f.bars[symbol]) {
-        if (b.time < cursor[symbol] || b.time + BAR_SEC > f.at || tradingDayKey(b.time) !== f.session
-          || (f.session === last && b.time !== cursor[symbol])) throw new Error("Missing, future or revised bar");
+        if (b.time !== cursor[symbol] || b.time + BAR_SEC > f.at || tradingDayKey(b.time) !== f.session) throw new Error("Missing, future or revised bar");
         cursor[symbol] = b.time + BAR_SEC;
       }
       if (cursor[symbol] !== f.at) throw new Error("Missing price at cutoff");

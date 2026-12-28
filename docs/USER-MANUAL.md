@@ -37,7 +37,7 @@ Any word with a dotted underline can be tapped for a short meaning. Close a shee
 - **Large winners.** Open the amounts explanation to see the result without the five best trades and without the five worst. Both are checks on how dependent the total is on a few trades. Nothing is removed.
 - **Privacy.** The eye button hides money amounts and the balance chart. Prices, trading times and counts stay visible.
 - **Trade rows.** A waiting or cancelled order has no booked gain. A skipped trade can have a hypothetical result for a different size. That result never changes the balance. A loss can follow the rules perfectly.
-- **Find a trade.** Use All, Taken, Skipped, Open, Closed or Past campaigns. Open At decision to replay only what was known then with the result hidden.
+- **Find a trade.** Use All, Taken, Skipped, Open, Closed or Past campaigns. At decision hides the result and uses the recorded price cutoff. Earlier arrival times and later revisions may be unverified.
 - **Is it learning?** Check the rule in charge. A completed training job alone does not mean a better version took over.
 - **Market tiles.** Each price shows its change since yesterday's settle, marked "today". Tap a market name for its meaning or the price for its chart.
 - **Market clock and price range.** Chart shows time left in the entry window. Its ring follows that window, including early closes. The price range marks the last close between the low and high of the loaded candles. The dates below say which period it covers. It is not a forecast.
@@ -150,7 +150,7 @@ The simulated decision time and actual receipt time are separate. Earlier runs s
 
 ### Behind the trades
 
-At the bottom of Trades, open **Under the hood · how today's ideas reached the bot** for the day's source checks, eligible ideas, accepted ideas, filled trades, cancelled orders and learner skips. Accepted does not mean filled. Filled and cancelled counts follow decisions from the selected day, even if an order finishes later. Open an unfilled order for its reason. Choose a date in ET or IST. These are calendar-day counts; source setup checks below them follow the New York trading session.
+At the bottom of Trades, open **Under the hood · how today's ideas reached the bot** for the day's source checks, source fills, accepted ideas, filled trades, cancelled orders and learner skips. Source fills count distinct current ideas, including paused methods. The learner decides separately. Accepted does not mean filled. Filled and cancelled counts follow decisions from the selected day, even if an order finishes later. Open an unfilled order for its reason. Choose a date in ET or IST. These are calendar-day counts; source setup checks below them follow the New York trading session.
 
 Practice finished counts closed practice outcomes for those decisions. Ready for check counts results with the saved details needed for learning; the next learning check still applies its time cutoff and counts each idea once. Open Recorded decisions to follow each decision to its fill and learning status.
 
@@ -209,7 +209,7 @@ Too little evidence is shown in amber, never red: too little data is not a loss.
 | **Schedule unverified** | The public app cannot confirm an approved test window or the independent monitor. It cannot promise the next check. |
 | **Test window ended** | The last permission has expired. A running switch by itself cannot authorize another check. |
 | **Market closed** | Weekend, holiday and exchange breaks can explain a gap. A short session can end early. |
-| **No new setup** | Both markets were checked in an approved slot, the learner advanced and there was no new idea. A failed or missing check cannot say this. |
+| **No new learner decision** | Both markets were checked in an approved slot. The learner advanced and recorded no new decision. A failed or missing check cannot say this. |
 | **A check needs attention** | A stage failed or the independent monitor reported a problem. Open Learn for the last recorded stage. A warning can also fail to reach its destination. |
 | **Practice account locked** | The run reached its loss limit. New entries are blocked. A fresh run must never be used to erase a loss. |
 | **Offline for now** | The figures may be a saved copy. Reconnect and check the time again. When the update fails, use Try again. |
@@ -302,4 +302,4 @@ iPhone: open the site in Safari, tap Share, then Add to Home Screen. Android: op
 
 ---
 
-*Manual version: matches the app as of 2026-12-28 (Verified checks, market shortcuts, weekly verdict and stored AI checks). If the app has changed since, the in-app Guide is the source of truth.*
+*Manual version: matches the app as of 2026-12-28 (Verified checks, source fills, decision cutoffs and stored AI checks). If the app has changed since, the in-app Guide is the source of truth.*

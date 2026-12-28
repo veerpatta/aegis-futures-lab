@@ -48,6 +48,7 @@ it.each(["wrong", "slow", "timeout", "malformed", "throttled", "outage"])("prese
     const opposite = d.action === "take" ? "skip" : "take";
     return chat({ system: "fixture", user: String(d.cutoff), models: ["fixture/only"] }, {
       now: () => d.cutoff * 1000,
+      health: { usable: () => true, record: () => {} },
       env: { AEGIS_PRIVATE_EVALUATION: "true", NVIDIA_API_KEY: "fixture" },
       fetch: async () => {
         attempts++;

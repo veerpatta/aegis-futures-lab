@@ -5,6 +5,7 @@ import {
 } from "@/lib/ai-free/nvidia";
 
 const KEY = "nvapi-" + "x".repeat(40);
+const health = { usable: (m: string) => !PROBATION_MODELS.has(m), recoveryDue: () => true, record: () => {} };
 const env = (extra: Record<string, string> = {}) => ({ AEGIS_PRIVATE_EVALUATION: 'true', NVIDIA_API_KEY: KEY, ...extra });
 const ok = (content: string, extra: Record<string, unknown> = {}) =>
   new Response(JSON.stringify({ choices: [{ message: { content, ...extra } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }), { status: 200 });
@@ -66,13 +67,13 @@ describe("chat over the chain", () => {
       return ok("ready");
     });
     const now = () => 1_000_000;
-    const first = await chat({ system: "s", user: "u" }, { fetch: fetch as unknown as typeof globalThis.fetch, env: env(), now });
+    const first = await chat({ system: "s", user: "u" }, { health, fetch: fetch as unknown as typeof globalThis.fetch, env: env(), now });
     expect(first.model).toBe(NEMOTRON_ULTRA);
     expect(first.text).toBe("ready");
     // DeepSeek is on probation: with no health record it is never asked.
     expect(first.attempts.map((a) => a.outcome)).toEqual(["not-found", "not-found", "skipped", "ok"]);
     calls.length = 0;
-    await chat({ system: "s", user: "u" }, { fetch: fetch as unknown as typeof globalThis.fetch, env: env(), now });
+    await chat({ system: "s", user: "u" }, { health, fetch: fetch as unknown as typeof globalThis.fetch, env: env(), now });
     expect(calls).toEqual([NEMOTRON_ULTRA]);
     expect(lastAnswered()).toBe(NEMOTRON_ULTRA);
     expect(likelyModel(env(), 1_000_000)).toBe(NEMOTRON_ULTRA);
@@ -84,7 +85,7 @@ describe("chat over the chain", () => {
   it("falls through busy and empty answers, and reads only message content", async () => {
     const replies = [new Response("busy", { status: 502 }), new Response("", { status: 503 }), ok("   ", { reasoning_content: "long thoughts" }), ok("final", { reasoning_content: "ignored" })];
     const fetch = vi.fn(async () => replies.shift()!);
-    const r = await chat({ system: "s", user: "u" }, { fetch: fetch as unknown as typeof globalThis.fetch, env: env() });
+    const r = await chat({ system: "s", user: "u" }, { health, fetch: fetch as unknown as typeof globalThis.fetch, env: env() });
     expect(r.text).toBe("final");
     expect(r.model).toBe(GEMMA_4);
     expect(r.attempts.map((a) => a.outcome)).toEqual(["busy", "busy", "skipped", "empty", "ok"]);
@@ -94,7 +95,7 @@ describe("chat over the chain", () => {
   it("stops the chain on a rate limit and honors Retry-After through a recovery request", async () => {
     let clock = 1_000_000;
     const fetch = vi.fn(async () => new Response("", { status: 429, headers: { "Retry-After": "7200" } }));
-    const deps = { fetch, env: env(), now: () => clock };
+    const deps = { health, fetch, env: env(), now: () => clock };
     await expect(chat({ system: "s", user: "u" }, deps)).rejects.toMatchObject({ code: "rate-limited" });
     clock += 7199_000;
     await expect(chat({ system: "s", user: "u", healthCheck: true }, deps)).rejects.toMatchObject({ code: "all-unavailable" });
@@ -103,7 +104,7 @@ describe("chat over the chain", () => {
 
   it("stops at once when the key itself is refused", async () => {
     const fetch = vi.fn(async () => new Response("bad key details", { status: 401 }));
-    const err = await chat({ system: "s", user: "u" }, { fetch: fetch as unknown as typeof globalThis.fetch, env: env() }).catch((e) => e);
+    const err = await chat({ system: "s", user: "u" }, { health, fetch: fetch as unknown as typeof globalThis.fetch, env: env() }).catch((e) => e);
     expect(err).toBeInstanceOf(FreeAiError);
     expect(err.code).toBe("unauthorized");
     expect(fetch).toHaveBeenCalledTimes(1);
@@ -111,7 +112,7 @@ describe("chat over the chain", () => {
 
   it("never puts provider text or the key in an error", async () => {
     const fetch = vi.fn(async () => new Response("Function 'abc': Not found for account 'secret-account'", { status: 404 }));
-    const err = await chat({ system: "s", user: "u" }, { fetch: fetch as unknown as typeof globalThis.fetch, env: env() }).catch((e) => e);
+    const err = await chat({ system: "s", user: "u" }, { health, fetch: fetch as unknown as typeof globalThis.fetch, env: env() }).catch((e) => e);
     expect(err.code).toBe("all-unavailable");
     expect(String(err.message)).not.toMatch(/secret|Function|nvapi/);
   });
@@ -122,8 +123,8 @@ describe("chat over the chain", () => {
       seen.push({ headers: init?.headers as Record<string, string>, body: JSON.parse(String(init?.body)) });
       return ok("x");
     });
-    await chat({ system: "s", user: "u", temperature: 0.3, models: [KIMI_K31_PRO] }, { fetch: fetch as unknown as typeof globalThis.fetch, env: env() });
-    await chat({ system: "s", user: "u", temperature: 0.3, models: [GEMMA_4] }, { fetch: fetch as unknown as typeof globalThis.fetch, env: env() });
+    await chat({ system: "s", user: "u", temperature: 0.3, models: [KIMI_K31_PRO] }, { health, fetch: fetch as unknown as typeof globalThis.fetch, env: env() });
+    await chat({ system: "s", user: "u", temperature: 0.3, models: [GEMMA_4] }, { health, fetch: fetch as unknown as typeof globalThis.fetch, env: env() });
     expect(seen[0].headers.Authorization).toBe(`Bearer ${KEY}`);
     expect(JSON.stringify(seen[0].body)).not.toContain(KEY);
     expect(seen[0].body.temperature).toBeUndefined();

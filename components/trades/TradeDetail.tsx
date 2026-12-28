@@ -127,9 +127,9 @@ export default function TradeDetail({ id }: { id: string }) {
 
       <section className={`${page.card} ${visual.questions}`} aria-label="In plain words">
         <h2>What it saw</h2>
-        <p>{idea?.strategy ? methodName(idea.strategy) : "Method unknown"} · {row.side === "LONG" ? "A possible rise" : "A possible fall"}. Prices known through {when(row.info_cutoff)}.</p>
+        <p>{idea?.strategy ? methodName(idea.strategy) : "Method unknown"} · {row.side === "LONG" ? "A possible rise" : "A possible fall"}. Recorded price cutoff {when(row.info_cutoff)}.</p>
         <h2>What it did</h2>
-        <p>{taken ? `It chose ${row.qty} contract${row.qty === 1 ? "" : "s"}. ${rule}` : `It skipped the idea because ${savedReason(row.reason)}.`}</p>
+        <p>{taken ? `It chose to enter. ${rule}` : `It skipped the idea because ${savedReason(row.reason)}.`}</p>
         <h2>What happened</h2>
         <p>{!taken ? "No position was opened. This idea changed no money." :
           !row.position_status ? "The order record is missing." : tradeStory(row, n => mask(money(n)))}</p>
@@ -142,7 +142,7 @@ export default function TradeDetail({ id }: { id: string }) {
           <div>
             <span className={styles.heroLabel}>
               {taken ? (closed ? (row.net == null ? "Result missing" : row.net > 0 ? "Closed gain" : row.net < 0 ? "Closed loss" : "Broke even") : outcomeLine(row)) : "Skipped idea"}
-              {taken ? ` · ${row.qty} contract${row.qty === 1 ? "" : "s"}` : ""}
+              {taken && row.fill_ts ? ` · Filled ${row.qty} contract${row.qty === 1 ? "" : "s"}` : ""}
             </span>
             <b className={`${styles.heroValue} num ${shownResult === null || (!closed && row.stale) ? page.dim : shownResult > 0 ? page.good : shownResult < 0 ? page.bad : page.dim}`}>
               {shownResult !== null ? `${!closed && row.stale ? "~" : ""}${mask(money(shownResult))}` : taken ? row.position_status === "cancelled" ? "Not filled" : "Waiting" : "Not taken"}

@@ -22,7 +22,7 @@ approved aggregate.
   one publication, UTC slot, build, learner completion and processed cutoff.
   Different campaign, mixed reads, missing market, future price, error, zero
   progress, absent proof and failed independent confirmation cannot become
-  “No new setup”. A matched public check is weaker than a verified slot.
+  “No new learner decision”. A matched public check is weaker than a verified slot.
 - The account's current model, stored limits and run totals are authoritative.
   Displayed net already includes slippage and fees. Open marks are estimates.
   The account decline uses its recorded curve. Instrument declines use

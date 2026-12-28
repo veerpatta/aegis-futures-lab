@@ -133,8 +133,8 @@ const CANCELS: Record<string, string> = {
 export const cancelWords = (reason: string | null) => (reason ? CANCELS[reason] ?? "Not filled" : "Not filled");
 
 export const PROVENANCE: Record<string, { label: string; note: string }> = {
-  prospective: { label: "Decided live", note: "Decided before its result was known, on delayed prices. Counts as fresh evidence." },
-  late: { label: "Caught up late", note: "Seen more than 30 minutes after the setup. Kept apart; never counts as fresh evidence." },
+  prospective: { label: "Timely", note: "Processed within the registered time limit on delayed prices. The review checks eligibility separately." },
+  late: { label: "Caught up late", note: "Processed after the registered deadline. Kept separate from fresh evidence." },
   replay: { label: "Simulated on delayed prices", note: "Prices processed in market-time order. These are virtual fills, not orders placed at that time, and never count as fresh evidence." },
   synthetic: { label: "Synthetic", note: "Generated test prices. Proves the software works, not that anything makes money." },
 };

@@ -191,6 +191,8 @@ export interface ChatRequest {
   deadline?: number;
   /** Ask this chain instead of the configured one. */
   models?: readonly string[];
+  /** A registered study must receive only this model, confirmed in the answer. */
+  registeredModel?: string;
   /** Which "not found" memory to use and for how long (default: the shared
       six-hour chain memory). */
   memory?: { scope: string; ms: number };
@@ -208,6 +210,7 @@ export interface ChatAttempt {
   outcome: "ok" | "skipped" | FreeAiErrorCode;
   status: number | null;
   ms: number;
+  retryUntil?: number;
 }
 export interface ChatResult {
   model: string;
@@ -229,19 +232,18 @@ export interface FreeAiDeps {
   fetch?: typeof fetch;
   env?: Env;
   now?: () => number;
-  /** Without it, every model is asked except those on probation. */
+  /** Missing or unreadable health blocks every evaluation attempt. */
   health?: ModelHealth;
 }
 
 /** May this model be asked now? Memories first, then the health record. */
 function resting(model: string, now: number, scope: string, req: ChatRequest, health: ModelHealth | undefined): boolean {
   if (isUnavailable(model, now, scope) || now < rateLimitedUntil) return true;
-  if (req.healthCheck) return health ? !(health.recoveryDue?.(model, now) ?? health.usable(model, now)) : false;
-  if (!health) return PROBATION_MODELS.has(model);
+  if (!health) return true;
   try {
-    return !health.usable(model, now);
+    return (req.healthCheck ? health.recoveryDue?.(model, now) : health.usable(model, now)) !== true;
   } catch {
-    return PROBATION_MODELS.has(model);
+    return true;
   }
 }
 
@@ -271,7 +273,7 @@ const usageOf = (u: Usage): ChatUsage | null =>
 
 /** Read an OpenAI-style server-sent event stream: the answer is the sum of
     `delta.content`; `delta.reasoning_content` / `delta.reasoning` are ignored. */
-async function readStream(body: ReadableStream<Uint8Array>, model: string): Promise<{ text: string; usage: ChatUsage | null }> {
+async function readStream(body: ReadableStream<Uint8Array>, model: string, strict: boolean): Promise<{ text: string; usage: ChatUsage | null }> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "", text = "";
@@ -281,11 +283,15 @@ async function readStream(body: ReadableStream<Uint8Array>, model: string): Prom
     const data = line.slice(5).trim();
     if (data === "[DONE]") return true;
     try {
-      const event = JSON.parse(data) as { choices?: { delta?: { content?: unknown } }[]; usage?: Usage };
+      const event = JSON.parse(data) as { model?: unknown; choices?: { delta?: { content?: unknown } }[]; usage?: Usage };
       const piece = event.choices?.[0]?.delta?.content;
+      if (strict && (event.model !== undefined || (typeof piece === "string" && piece.length > 0)) && event.model !== model)
+        throw new FreeAiError("bad-response", null, model);
       if (typeof piece === "string") text += piece;
       usage = usageOf(event.usage) ?? usage;
-    } catch {
+    } catch (err) {
+      if (err instanceof FreeAiError) throw err;
+      if (strict && data) throw new FreeAiError("bad-response", null, model);
       /* a keep-alive or a malformed line carries no answer */
     }
     return false;
@@ -302,13 +308,15 @@ async function readStream(body: ReadableStream<Uint8Array>, model: string): Prom
     }
     take(buffer.trim());
   } catch (err) {
+    await reader.cancel().catch(() => {});
+    if (err instanceof FreeAiError) throw err;
     const name = err instanceof Error ? err.name : "";
     throw new FreeAiError(name === "TimeoutError" || name === "AbortError" ? "timeout" : "network", null, model);
   }
   return { text, usage };
 }
 
-export async function callModel(model: string, key: string, req: ChatRequest, deps: FreeAiDeps = {}): Promise<{ text: string; usage: ChatUsage | null }> {
+async function callModel(model: string, key: string, req: ChatRequest, deps: FreeAiDeps = {}): Promise<{ text: string; usage: ChatUsage | null }> {
   if (hostedApp() || !freeAiEnabled(deps.env ?? process.env)) throw new FreeAiError("disabled");
   const transport = deps.fetch ?? fetch;
   let res: Response;
@@ -352,8 +360,9 @@ export async function callModel(model: string, key: string, req: ChatRequest, de
     if (s === 400 || s === 422) throw new FreeAiError("bad-request", s, model);
     throw new FreeAiError("busy", s, model);
   }
+  const strict = req.registeredModel !== undefined || req.healthCheck === true;
   if ((res.headers.get("content-type") ?? "").includes("text/event-stream") && res.body) {
-    const streamed = await readStream(res.body, model);
+    const streamed = await readStream(res.body, model, strict);
     const text = stripThinking(streamed.text);
     if (!text) throw new FreeAiError("empty", res.status, model);
     return { text, usage: streamed.usage };
@@ -365,6 +374,7 @@ export async function callModel(model: string, key: string, req: ChatRequest, de
   } catch {
     throw new FreeAiError("bad-response", res.status, model);
   }
+  if (strict && (body as { model?: unknown } | null)?.model !== model) throw new FreeAiError("bad-response", res.status, model);
   const choice = (body as { choices?: { message?: { content?: unknown } }[] })?.choices?.[0];
   const content = choice?.message?.content;
   const text = typeof content === "string" ? stripThinking(content) : "";
@@ -386,6 +396,8 @@ export async function chat(req: ChatRequest, deps: FreeAiDeps = {}): Promise<Cha
   const found = findFreeAiKey(env);
   if (!found) throw new FreeAiError("no-key");
   const models = req.models?.length ? [...req.models] : modelChain(env);
+  if (req.registeredModel !== undefined && (!isModelId(req.registeredModel) || models.length !== 1 || models[0] !== req.registeredModel))
+    throw new FreeAiError("bad-request");
   const scope = req.memory?.scope ?? "chain";
   const memoryMs = req.memory?.ms ?? NOT_FOUND_BACKOFF_MS;
   const attempts: ChatAttempt[] = [];
@@ -413,6 +425,7 @@ export async function chat(req: ChatRequest, deps: FreeAiDeps = {}): Promise<Cha
     } catch (err) {
       const e = err instanceof FreeAiError ? err : new FreeAiError("network", null, model);
       const attempt: ChatAttempt = { model, outcome: e.code, status: e.status, ms: now() - t0 };
+      if (e.code === "rate-limited") attempt.retryUntil = rateLimitedUntil;
       attempts.push(attempt);
       if (e.code === "not-found") markUnavailable(model, now(), memoryMs, scope);
       await noteHealth(deps.health, attempt, now());

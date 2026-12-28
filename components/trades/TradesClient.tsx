@@ -108,7 +108,7 @@ export default function TradesClient() {
       ) : trades.rows.length === 0 && trades.loading ? (
         <p className={page.loading} role="status">Loading trades…</p>
       ) : trades.rows.length === 0 ? (
-        <p className={page.empty}>No {filter === "all" ? "" : `${FILTERS.find((f) => f.key === filter)?.label.toLowerCase()} `}trades yet. Quiet days are normal: the bot waits for a setup.</p>
+        <p className={page.empty}>{filter === "all" ? "No decisions are recorded for this run." : `No decisions match the “${FILTERS.find(f => f.key === filter)?.label}” filter.`}</p>
       ) : (
         <section className={page.stack} aria-label="Bot trades" aria-busy={trades.loading}>
           <div className={page.list}>{trades.rows.map((r) => <TradeRow key={`${filter}:${r.id}`} row={r} />)}</div>

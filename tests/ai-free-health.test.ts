@@ -201,6 +201,17 @@ describe("evaluation transport is separate from the paper ledger", () => {
     }
     expect(fetch).not.toHaveBeenCalled();
   });
+  it("blocks a substitute chain before sending and stops on an unwritable health record", async () => {
+    const health = await HealthBook.open({ load: async () => new Map(), save: async () => null });
+    const fetch = vi.fn(async () => ok("bound", model));
+    await expect(chat({ ...req, models: [model, GEMMA_4] }, { fetch, env, health, now: () => T0 }))
+      .rejects.toMatchObject({ code: "bad-request" });
+    expect(fetch).not.toHaveBeenCalled();
+    await expect(chat(req, { fetch, env, health, now: () => T0 })).resolves.toMatchObject({ model });
+    expect(health.usable(model, T0 + 1)).toBe(false);
+    expect(health.recoveryDue(model, T0 + 1)).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
   it("honours a longer provider throttle on another model in a cold process", async () => {
     const { store } = memStore();
     const health = await HealthBook.open(store);

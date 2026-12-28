@@ -93,7 +93,7 @@ export default function GuidePage() {
           <li><b>Large winners.</b> Open the amounts explanation to see the result without the five best trades and without the five worst. Both are checks on how dependent the total is on a few trades. Nothing is removed.</li>
           <li><b>Privacy.</b> The eye button hides money amounts and the balance chart. Prices, trading times and counts stay visible.</li>
           <li><b>Trade rows.</b> A waiting or cancelled order has no booked gain. A skipped trade can have a hypothetical result for a different size. That result never changes the balance. A loss can follow the rules perfectly.</li>
-          <li><b>Find a trade.</b> Use All, Taken, Skipped, Open, Closed or Past campaigns. Open At decision to replay only what was known then with the result hidden.</li>
+          <li><b>Find a trade.</b> Use All, Taken, Skipped, Open, Closed or Past campaigns. At decision hides the result and uses the recorded price cutoff. Earlier arrival times and later revisions may be unverified.</li>
           <li><b>Is it learning?</b> Check the rule in charge. A completed training job alone does not mean a better version took over.</li>
           <li><b>Market tiles.</b> Each price shows its change since yesterday&apos;s settle, marked &ldquo;today&rdquo;. Tap a market name for its meaning or the price for its chart.</li>
           <li><b>Market clock and price range.</b> Chart shows time left in the entry window. Its ring follows that window, including early closes. The price range marks the last close between the low and high of the loaded candles. The dates below say which period it covers. It is not a forecast.</li>
@@ -283,7 +283,7 @@ export default function GuidePage() {
 
       <section className={styles.card} id="activity">
         <h2>Behind the trades</h2>
-        <p>At the bottom of Trades, open <b>Under the hood · how today&apos;s ideas reached the bot</b> for the day&apos;s source checks, eligible ideas, accepted ideas, filled trades, cancelled orders and learner skips. Accepted does not mean filled. Filled and cancelled counts follow decisions from the selected day, even if an order finishes later. Open an unfilled order for its reason. Choose a date in ET or IST. These are calendar-day counts; source setup checks below them follow the New York trading session.</p>
+        <p>At the bottom of Trades, open <b>Under the hood · how today&apos;s ideas reached the bot</b> for the day&apos;s source checks, source fills, accepted ideas, filled trades, cancelled orders and learner skips. Source fills count distinct current ideas, including paused methods. The learner decides separately. Accepted does not mean filled. Filled and cancelled counts follow decisions from the selected day, even if an order finishes later. Open an unfilled order for its reason. Choose a date in ET or IST. These are calendar-day counts; source setup checks below them follow the New York trading session.</p>
         <p>Practice finished counts closed practice outcomes for those decisions. Ready for check counts results with the saved details needed for learning; the next learning check still applies its time cutoff and counts each idea once. Open Recorded decisions to follow each decision to its fill and learning status.</p>
         <p>Account timing separates prices received from prices already simulated. A healthy feed can be ahead of the simulation while source checks finish. Truly late corrections are still skipped. Earlier fills, skips and balances are never rewritten to make activity look better.</p>
         <p>Open a source method to see why its loss guard paused it and how its separate practice results are recovering. The guard pauses below a 0.80 profit-to-loss ratio over 20 usable closed results. It resumes after 15 in-pause results reach 1.10, or have wins with no losses, with at least three trading days between changes. A full progress bar alone does not pass the guard. Practice continues during a pause and never changes the learner&apos;s balance.</p>
@@ -394,8 +394,8 @@ export default function GuidePage() {
           <dd>The last permission has expired. A running switch by itself cannot authorize another check.</dd>
           <dt>Market closed</dt>
           <dd>Weekend, holiday and exchange breaks can explain a gap. A short session can end early.</dd>
-          <dt>No new setup</dt>
-          <dd>Both markets were checked in an approved slot, the learner advanced and there was no new idea. A failed or missing check cannot say this.</dd>
+          <dt>No new learner decision</dt>
+          <dd>Both markets were checked in an approved slot. The learner advanced and recorded no new decision. A failed or missing check cannot say this.</dd>
           <dt>A check needs attention</dt>
           <dd>A stage failed or the independent monitor reported a problem. Open Learn for the last recorded stage. A warning can also fail to reach its destination.</dd>
           <dt>Practice account locked</dt>
@@ -474,7 +474,7 @@ export default function GuidePage() {
       </section>
 
       <p className={styles.foot}>
-        Matches the app as of 2026-12-28 (Verified checks, market shortcuts, weekly verdict and stored AI checks). A printable version of this guide lives in
+        Matches the app as of 2026-12-28 (Verified checks, source fills, decision cutoffs and stored AI checks). A printable version of this guide lives in
         the project as{" "}
         <a href="https://github.com/veerpatta/aegis-futures-lab/blob/main/docs/user-manual.pdf" target="_blank" rel="noreferrer">
           docs/user-manual.pdf

@@ -221,9 +221,9 @@ async function paperLines(now: number, from: string) {
     const o = account.data?.[0] as ExpOverview | undefined;
     if (!o || account.error || o.experiment.mode !== "live") return ["Practice account unavailable."];
     const rows = await supabase.from("experiment_trades").select("exit_ts,net,provenance", { count: "exact" })
-      .eq("experiment_id", o.experiment.id).eq("position_status", "closed").gte("exit_ts", from).limit(PAGE);
+      .eq("experiment_id", o.experiment.id).eq("position_status", "closed").gte("exit_ts", from).limit(PAGE + 1);
     const weekly = weeklyDigest(o, models.error ? null : models.data?.[0] as ExpLearning ?? null,
-      !rows.error && rows.data?.length === rows.count ? rows.data as Parameters<typeof weeklyDigest>[2] : null, now);
+      !rows.error && rows.data && rows.data.length <= PAGE && rows.data.length === rows.count ? rows.data as Parameters<typeof weeklyDigest>[2] : null, now);
     return verdictLines(weekly, n => `${n < 0 ? "−" : ""}$${Math.abs(n).toFixed(2)}`).map(([q, a]) => `**${q}** ${a}`);
   } catch {
     return ["Practice account unavailable."];

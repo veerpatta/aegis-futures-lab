@@ -57,6 +57,8 @@ export const registrations = JUDGE_STUDIES.map(c => ({ id: c.id, model: c.model,
 
 const causes: Record<string, string> = {
   "not-found": "Model unavailable", timeout: "Timed out", "rate-limited": "Rate limited",
+  "rate-limited-day": "Rate limited", "rate-limited-week": "Rate limited",
+  "rate-limited-hold": "Rate limited. Manual review required.",
   busy: "Service busy", network: "Connection failed", "bad-response": "Unreadable response",
 };
 const number = (v: unknown) => typeof v === "number" || typeof v === "string" && v.trim() ? Number(v) : NaN;

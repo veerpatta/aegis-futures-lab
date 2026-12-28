@@ -46,9 +46,23 @@ export function restMs(fails: number): number {
   return Math.min(REST_MAX_MS, REST_BASE_MS * 2 ** Math.min(fails - 1, 20));
 }
 
+// Persist an upper bound through the existing restricted code field. A
+// second instance must never resume earlier than the provider requested.
+function failureCode(attempt: ChatAttempt, now: number) {
+  if (attempt.outcome !== "rate-limited") return attempt.outcome;
+  const wait = (attempt.retryUntil ?? now) - now;
+  if (wait <= REST_MAX_MS) return "rate-limited";
+  if (wait <= 24 * 3600_000) return "rate-limited-day";
+  if (wait <= 168 * 3600_000) return "rate-limited-week";
+  return "rate-limited-hold";
+}
+
 export function restUntil(row: HealthRow | undefined): number | null {
   if (!row || row.fails <= 0 || row.failAt === null) return null;
+  if (row.code === "rate-limited-hold") return null;
   const ms = row.code === "not-found" ? [6, 24, 72, 168][Math.min(row.fails, 4) - 1] * 3600_000
+    : row.code === "rate-limited-week" ? 168 * 3600_000
+    : row.code === "rate-limited-day" ? 24 * 3600_000
     : row.code === "rate-limited" ? REST_MAX_MS : restMs(row.fails);
   return row.failAt + ms;
 }
@@ -75,10 +89,9 @@ export interface HealthStore {
 
 /** One pass's (or one request's) view of the shared record. */
 export class HealthBook implements ModelHealth {
-  private constructor(private readonly rows: Map<string, HealthRow>, private readonly store: HealthStore | null) {}
+  private constructor(private readonly rows: Map<string, HealthRow>, private store: HealthStore | null) {}
 
-  /** Never throws: an unreadable record gives an empty book that still keeps
-      models on probation out, and does not try to save. */
+  /** An unreadable record disables attempts and saves for the pass. */
   static async open(store: HealthStore | null): Promise<HealthBook> {
     if (!store) return new HealthBook(new Map(), null);
     try {
@@ -89,11 +102,11 @@ export class HealthBook implements ModelHealth {
   }
 
   usable(model: string, now: number): boolean {
-    return !this.throttled(now) && isUsable(model, this.rows.get(model), now);
+    return this.store !== null && !this.throttled(now) && isUsable(model, this.rows.get(model), now);
   }
 
   private throttled(now: number) {
-    return [...this.rows.values()].some(r => r.code === "rate-limited" && (restUntil(r) ?? 0) > now);
+    return [...this.rows.values()].some(r => r.fails > 0 && r.code?.startsWith("rate-limited") && (restUntil(r) ?? Infinity) > now);
   }
 
   recoveryDue(model: string, now: number): boolean {
@@ -110,13 +123,16 @@ export class HealthBook implements ModelHealth {
   async record(attempt: ChatAttempt, now: number): Promise<void> {
     const signal = healthSignal(attempt);
     if (!signal || !isModelId(attempt.model)) return;
-    this.rows.set(attempt.model, nextRow(this.rows.get(attempt.model), signal, attempt.outcome, now));
+    const code = failureCode(attempt, now);
+    this.rows.set(attempt.model, nextRow(this.rows.get(attempt.model), signal, code, now));
     if (!this.store) return;
     try {
-      const saved = await this.store.save(attempt.model, signal, attempt.outcome, now);
+      const saved = await this.store.save(attempt.model, signal, code, now);
       if (saved) this.rows.set(attempt.model, saved);
+      else this.store = null;
     } catch {
-      /* best effort */
+      // Preserve this answer but do not risk a second attempt on stale health.
+      this.store = null;
     }
   }
 }

@@ -1,5 +1,6 @@
 import type { ExpOverview } from "@/lib/experiment/view";
 import type { EngineRunRow } from "@/lib/neon/client";
+import { tradingDayKey } from "@/lib/time/ny";
 import { inEntryWindow } from "@/lib/time/session";
 import { STALE_BAR_AGE_MIN } from "@/lib/signals/freshness";
 import { DEADLINE, GRACE, MIN, covers, exchange, intended, slots, stamp, validWindow, type Window } from "./slots";
@@ -100,8 +101,9 @@ export function paperStatus(input: StatusInput) {
     return result("lock", "Practice account locked", "The loss limit from the previous high was reached. New trades are blocked.", "attention");
   if (o.experiment.status === "paused" || o.experiment.status === "stopped")
     return result("paused", "Practice run paused", "New trades are off. See Learn for the last recorded change.");
-  if (a.day_halted || (o.risk && a.open_risk >= o.risk.totalOpenRisk))
-    return result("limit", "Risk limit reached", a.day_halted ? "No more entries this trading day." : "Open trades already use the available risk.");
+  const haltedToday = a.day_halted && a.day_key === tradingDayKey(now);
+  if (haltedToday || (o.risk && a.open_risk >= o.risk.totalOpenRisk))
+    return result("limit", "Risk limit reached", haltedToday ? "No more entries this trading day." : "Open trades already use the available risk.");
   if (o.quota_level === "essential") return result("quota", "Usage limit reached", "Optional work is paused. Check the last recorded jobs.");
   if (s?.failedStage || s?.incident) return result("incident", "A check needs attention", s.failedStage ? missed[s.failedStage] : "The independent check found a problem. Recovery has not been confirmed.", "attention");
   if (s?.paused) return result("paused", "Scheduled checks paused", "No test window is currently enabled.");
@@ -146,8 +148,8 @@ export function paperStatus(input: StatusInput) {
     return result("replay", "No fresh advance confirmed", "Older prices alone cannot confirm a new setup check.");
   if (o.open_positions.length) return result("open", "Following virtual trades", "The last completed check recorded an open or pending trade.", "managing", true);
   if (!inEntryWindow(now)) return result("hours", "Outside entry hours", "The market is open, but the rules do not allow an entry now.");
-  if (c?.decisions === 0 && c.taken === 0 && typeof c.bars === "number" && c.bars > 0 && engine?.signals_created === 0)
-    return result("quiet", "No new setup", "Both feeds were checked. No new idea reached the learner.");
+  if (c?.decisions === 0 && c.taken === 0)
+    return result("quiet", "No new learner decision", "Both feeds were checked. The learner recorded no new decision in this check.");
   if (c?.taken === 0 && typeof c.decisions === "number" && c.decisions > 0)
     return result("skip", "Ideas skipped", "Open the last decision for the saved reason.");
   return result("checked", "Check completed", "Both markets and the learner reported for this slot.", "watching", true);
