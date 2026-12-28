@@ -8,7 +8,7 @@ import { test, expect } from "./fixtures";
 import { now as testClock, iso, counts, paper_health, engine, tick, batch } from "./paper-case";
 
 const DOING = {
-  scanning: "No new setup",
+  scanning: "No new learner decision",
   open: "Following virtual trades",
   waiting: "Risk limit reached",
   paused: "Practice run paused",

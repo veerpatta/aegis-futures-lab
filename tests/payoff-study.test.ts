@@ -51,6 +51,11 @@ it("refuses duplicate or future inputs, revised bars and an incomplete session",
   const frames = tape.frames.slice(0, tape.frames.findIndex(f => f.session !== tape.sessions[0]));
   const day: Tape = { source: "synthetic", sessions: [tape.sessions[0]], frames };
   verifyTape(day);
+  for (const symbol of ["MES", "MNQ"] as const) for (const offset of [0, 1]) {
+    const missing = structuredClone(day);
+    missing.frames[0].bars[symbol].splice(offset, 1);
+    expect(() => verifyTape(missing)).toThrow("Missing");
+  }
   const copy = () => structuredClone(day);
   const dup = copy();
   dup.frames[0].proposals.push(dup.frames[0].proposals[0]);

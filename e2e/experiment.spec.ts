@@ -410,8 +410,8 @@ for (const width of [320, 390, 1280]) test(`${width}px activity separates succes
   const panel = page.getByRole("region", { name: "Trading activity" });
   await expect(panel).toContainText("71 succeeded");
   await expect(panel).toContainText("2026-10-09 · Calendar day in IST");
-  await expect(panel).toContainText("2 source methods are withheld");
-  await expect(panel.getByLabel("Daily activity summary")).toContainText("0Eligible ideas");
+  await expect(panel).toContainText("2 source methods are paused");
+  await expect(panel.getByLabel("Daily activity summary")).toContainText("0Source fills");
   const source = panel.locator("details").filter({ has: page.locator("summary", { hasText: "Zone setups" }) }).first();
   await source.locator("summary").first().click();
   await expect(source).toContainText("0.40 across 20 closed");
@@ -421,7 +421,27 @@ for (const width of [320, 390, 1280]) test(`${width}px activity separates succes
   expect(await noSideways(page)).toBe(true);
   await panel.screenshot({ path: `test-results/activity-${width}.png` });
 });
-test("paused source practice shows saved outcomes without treating them as learner ideas", async ({ page }) => {
+test("a source pause cannot erase the learner's saved action or book the source return", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 830 });
+  await auditStub(page);
+  const key = "B:rsi-reversion:MNQ:12";
+  const filled = { id: 12, tier: "B", symbol: "MNQ", dedupe_key: key, direction: "short", signal_ts: auditAt,
+    status: "hit_stop", exit_ts: auditAt, pnl_usd: -25, suppressed: true, stale_data: false, orphaned: false };
+  await page.route("**/rest/v1/signals?*", r => r.fulfill({ json: [filled, { ...filled, id: 14, dedupe_key: "old", orphaned: true }] }));
+  await page.route("**/experiment_trades?*", r => r.fulfill({ json: [
+    { ...trade, decided_at: auditAt, opportunity_key: key, signal_id: 12, idea: { ...trade.idea, sourcePaused: true } },
+  ] }));
+  await openActivity(page);
+  const panel = page.getByRole("region", { name: "Trading activity" });
+  await expect(panel.getByLabel("Daily activity summary")).toContainText("1Accepted");
+  await expect(panel.getByLabel("Daily activity summary")).toContainText("1Source fills");
+  await expect(panel).toContainText("1 from paused sources");
+  await expect(panel).not.toContainText("withheld from the learner");
+  await expect(panel).not.toContainText("no learner entries");
+  expect(await noSideways(page)).toBe(true);
+});
+
+test("paused practice is separate even when the learner can decide a matching idea", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   await auditStub(page);
   await page.route("**/rest/v1/signals?*", r => r.fulfill({ json: [
@@ -430,9 +450,10 @@ test("paused source practice shows saved outcomes without treating them as learn
   ] }));
   await openActivity(page);
   const panel = page.getByRole("region", { name: "Trading activity" });
-  await expect(panel.getByLabel("Daily activity summary")).toContainText("0Eligible ideas");
+  await expect(panel.getByLabel("Daily activity summary")).toContainText("1Source fills");
+  await expect(panel.getByLabel("Daily activity summary")).toContainText("0Accepted");
   await panel.getByText("Paused method practice · 2 recorded ideas").click();
-  await expect(panel).toContainText("They do not enter the learner");
+  await expect(panel).toContainText("Only the learner’s own fills change its balance.");
   await panel.getByText(/MES · Closed practice result/).click();
   await expect(panel).toContainText("−$25.00 after modelled costs");
   await expect(panel).toContainText("Price data too old to judge");
@@ -514,7 +535,7 @@ test("an unavailable activity read is not reported as zero decisions", async ({ 
   await openActivity(page);
   const panel = page.getByRole("region", { name: "Trading activity" });
   await expect(panel).toContainText("Activity counts are unavailable");
-  await expect(panel.getByLabel("Daily activity summary")).not.toContainText("0Eligible ideas");
+  await expect(panel.getByLabel("Daily activity summary")).not.toContainText("0Source fills");
   await expect(panel.getByLabel("Daily activity summary")).toContainText("Awaiting records");
 });
 

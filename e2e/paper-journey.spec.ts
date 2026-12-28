@@ -97,7 +97,7 @@ for (const width of [360, 390, 1440]) test(`${width}px · first glance, keyboard
   await page.goto("/");
   await expect(page.getByText(/Virtual money only/).first()).toBeVisible();
   const card = glance(page), balance = region(page, "Virtual account");
-  await expect(card.getByRole("status")).toContainText("No new setup");
+  await expect(card.getByRole("status")).toContainText("No new learner decision");
   await expect(card).toContainText("Last verified check");
   await expect(card).toContainText("Next approved check");
   await expect(balance).toContainText("The best 5 trades made more");
@@ -123,6 +123,9 @@ for (const width of [360, 390, 1440]) test(`${width}px · first glance, keyboard
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/trades\/7$/);
   const words = region(page, "In plain words");
+  await expect(words).toContainText("Recorded price cutoff");
+  await expect(words).not.toContainText("It chose 1 contract");
+  await expect(region(page, "Result")).toContainText("The review checks eligibility separately.");
   for (const name of ["What it saw", "What it did", "What happened", "Would the alternative have helped?"])
     await expect(words.getByRole("heading", { name, exact: true })).toBeVisible();
   await fit(page);
@@ -136,7 +139,7 @@ for (const width of [360, 390, 1440]) test(`${width}px · first glance, keyboard
   await expect(markets).toContainText("Replay · 1 decision,");
   await expect(region(page, "Weekly verdict")).toContainText("$41.60");
   await expect(region(page, "Rule comparison")).toContainText("4 of 60 timely results");
-  await expect(region(page, "System checks")).toContainText("No new setup");
+  await expect(region(page, "System checks")).toContainText("No new learner decision");
   const candidate = region(page, "Candidates");
   await candidate.locator("summary", { hasText: "Ideas since registration" }).click();
   await expect(candidate).toContainText("Only 5 timely");
@@ -165,7 +168,7 @@ test("cold start, outage, limits, expired permission, invalid read, retry and ve
   await expect(card.getByRole("status")).toContainText("Status unknown");
   await expect(page.getByRole("button", { name: /Bot alerts/ })).not.toHaveAccessibleName(/clear|working|healthy/i);
   api.state = "normal"; api.release();
-  await expect(card).toContainText("No new setup");
+  await expect(card).toContainText("No new learner decision");
   await context.setOffline(true);
   await expect(card).toContainText("Offline for now");
   await expect(page.getByText(/Saved copy/).first()).toBeVisible();
@@ -179,7 +182,7 @@ test("cold start, outage, limits, expired permission, invalid read, retry and ve
   for (const [state, title] of [
     ["watch", "Waiting for independent confirmation"], ["delivery", "The alert could not be delivered"],
     ["stale", "Prices are out of date"], ["lock", "Practice account locked"],
-    ["noApproval", "Schedule unverified"], ["partial", "Update unavailable"], ["normal", "No new setup"], ["error", "Update unavailable"],
+    ["noApproval", "Schedule unverified"], ["partial", "Update unavailable"], ["normal", "No new learner decision"], ["error", "Update unavailable"],
   ] as const) {
     // Wait for this read, even when two different failures share the same
     // user-facing wording. Otherwise a later fixture can satisfy an older request.
@@ -200,7 +203,7 @@ test("cold start, outage, limits, expired permission, invalid read, retry and ve
   }
   api.state = "normal";
   await card.getByRole("button", { name: "Try again" }).click();
-  await expect(card).toContainText("No new setup");
+  await expect(card).toContainText("No new learner decision");
   api.state = "newRule"; await refresh(page);
   await expect(region(page, "Virtual account")).toContainText("A statistical filter is in charge");
   api.state = "none"; await refresh(page);
@@ -213,7 +216,7 @@ test("missing batch, short page, duplicate and missing scores do not turn into s
   const api = await setup(page, 360, "missing");
   await page.goto("/");
   await expect(glance(page)).toContainText("Check is late");
-  await expect(glance(page)).not.toContainText("No new setup");
+  await expect(glance(page)).not.toContainText("No new learner decision");
   for (const state of ["short", "duplicate", "noScores"] as const) {
     api.state = state;
     await page.goto("/brain");

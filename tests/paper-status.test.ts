@@ -8,7 +8,7 @@ import type { EngineRunRow } from "@/lib/neon/client";
 const o = {
   experiment: { id: "study", status: "active", mode: "live" },
   last_runs: { tick: { ...tick, started_at: iso(5), counts } },
-  account: { last_ok_tick_at: iso(5), data_as_of: iso(47), backlog_count: 0, stale_symbols: [], unpriced_positions: 0 },
+  account: { day_key: "2026-10-07", last_ok_tick_at: iso(5), data_as_of: iso(47), backlog_count: 0, stale_symbols: [], unpriced_positions: 0 },
   open_positions: [], quota_level: "normal",
 } as unknown as ExpOverview;
 const e = engine as unknown as EngineRunRow;
@@ -39,13 +39,16 @@ describe("only a matching, independent, current report can describe a quiet slot
     expect(status({ schedule: { ...paper_health, incident: true } }).key).toBe("incident");
     expect(status({ componentFailed: true }).key).toBe("fault");
     expect(status({ proof: null }).key).toBe("waiting");
-    expect(status({ engine: { ...e, signals_created: 1 } }).key).toBe("checked");
+    expect(status({ engine: { ...e, signals_created: 1 } }).key).toBe("quiet");
     expect(status({ overview: setCounts({ bars: 0 }) }).key).toBe("replay");
     expect(status({ overview: setCounts({ decisions: 2 }) }).key).toBe("skip");
     expect(status({ overview: { ...o, account: { ...o.account!, day_halted: true } } }).key).toBe("limit");
     expect(status({ overview: { ...o, experiment: { ...o.experiment, status: "locked" } } }).key).toBe("lock");
   });
   it("requires the independent check for this slot, never a future or malformed confirmation", () => {
+    const prior = { ...o, account: { ...o.account!, day_key: "2026-10-06", day_halted: true } };
+    expect(status({ overview: prior, now: unix(-19), schedule: { ...paper_health, asOf: unix(-19) } }).key).toBe("expired");
+    expect(status({ overview: prior, now: unix(-35), schedule: null }).key).toBe("stale");
     expect(status({ schedule: { ...paper_health, watchSlot: unix(21) } })).toMatchObject({ verified: false, key: "watch" });
     expect(status({ schedule: { ...paper_health, incident: true } }).verified).toBe(false);
     expect(status({ schedule: { ...paper_health, failedStage: "learner" } }).verified).toBe(false);
