@@ -1,0 +1,76 @@
+{
+  "name": "aegis-paper-watchdog",
+  "main": "dist/watchdog.mjs",
+  "compatibility_date": "2026-07-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "no_bundle": true,
+  "workers_dev": false,
+  "preview_urls": false,
+  "limits": {
+    "cpu_ms": 500
+  },
+  "triggers": {
+    "crons": []
+  },
+  "vars": {
+    "ENABLED": "false"
+  },
+  "env": {
+    "scheduled": {
+      "name": "aegis-paper-watchdog",
+      "workers_dev": false,
+      "preview_urls": false,
+      "limits": {
+        "cpu_ms": 500
+      },
+      "triggers": {
+        "crons": [
+          "10,25,40,55 5-21 * * MON-FRI",
+          "10 0-4,22-23 * * MON-FRI",
+          "10 22-23 * * SUN"
+        ]
+      },
+      "vars": {
+        "ENABLED": "true",
+        "LEASE_USAGE": "UNSET",
+        "CANARY_START": "UNSET",
+        "CANARY_END": "UNSET",
+        "ALERT_MODE": "workers-logs"
+      },
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 1
+      }
+    },
+    "probe": {
+      "name": "aegis-paper-watchdog",
+      "workers_dev": false,
+      "preview_urls": false,
+      "limits": {
+        "cpu_ms": 500
+      },
+      "triggers": {
+        "crons": [
+          "10,25,40,55 5-21 * * MON-FRI",
+          "10 0-4,22-23 * * MON-FRI",
+          "10 22-23 * * SUN"
+        ]
+      },
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 1
+      },
+      "vars": {
+        "ENABLED": "false",
+        "ALERT_MODE": "workers-logs",
+        "PROBE_UTC": "UNSET"
+      }
+    }
+  },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  }
+}

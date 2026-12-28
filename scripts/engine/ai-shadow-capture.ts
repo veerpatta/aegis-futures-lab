@@ -43,7 +43,7 @@ export function shadowMarketAsOf(lastBarStart: number | null | undefined, fromAr
  * including a first rejection. Subsequent replays can never convert it into
  * fresh prospective evidence. Writes are all-or-nothing on a dedicated client;
  * returning a failure rather than throwing keeps the source engine independent. */
-export async function captureAiShadowPass(client: CaptureClient, options: ShadowCaptureOptions): Promise<ShadowCapturePass> {
+export async function captureAiShadowPass(client: CaptureClient, options: ShadowCaptureOptions, nested = false): Promise<ShadowCapturePass> {
   let began = false;
   try {
     const observedMs = (options.now ?? Date.now)();
@@ -54,7 +54,7 @@ export async function captureAiShadowPass(client: CaptureClient, options: Shadow
     const registeredAt = Math.floor(registeredMs / 1000);
     const observedIso = new Date(observedMs).toISOString();
     let inserted = 0, rejected = 0, duplicates = 0;
-    await client.query("BEGIN");
+    await client.query(nested ? "SAVEPOINT capture" : "BEGIN");
     began = true;
     for (const row of options.signals) {
       const signalMs = Date.parse(row.signal_ts);
@@ -93,10 +93,10 @@ export async function captureAiShadowPass(client: CaptureClient, options: Shadow
       );
       if (query.rowCount) { inserted++; if (!eligible) rejected++; } else duplicates++;
     }
-    await client.query("COMMIT");
+    await client.query(nested ? "RELEASE SAVEPOINT capture" : "COMMIT");
     return { ok: true, inserted, rejected, duplicates };
   } catch (err) {
-    if (began) { try { await client.query("ROLLBACK"); } catch { /* the failed client is discarded by its owner */ } }
+    if (began) { try { await client.query(nested ? "ROLLBACK TO SAVEPOINT capture" : "ROLLBACK"); } catch { /* the failed client is discarded by its owner */ } }
     return { ok: false, inserted: 0, rejected: 0, duplicates: 0,
       error: (err instanceof Error ? err.message : "AI shadow capture failed").slice(0, 160) };
   }

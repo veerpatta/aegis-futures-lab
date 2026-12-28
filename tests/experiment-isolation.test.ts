@@ -25,7 +25,7 @@ describe("experiment isolation", () => {
   it("the trial account it replaced is gone", () => {
     expect(() => read("lib/trial/engine.ts")).toThrow();
     expect(() => read("scripts/engine/trial-broker.ts")).toThrow();
-    expect(read("scripts/engine/run-live.ts")).not.toContain("trial");
+    expect(read("scripts/engine/source-pass.ts")).not.toContain("trial");
   });
 });
 

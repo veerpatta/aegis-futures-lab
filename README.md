@@ -28,7 +28,7 @@ The daily range uses only complete Yahoo windows and is cached by date, symbol a
 
 ## Engine and development
 
-The scheduled GitHub Actions engine (`.github/workflows/signal-engine.yml`) fetches delayed data, simulates the configured streams, checks their pause rules, records source results and publishes an eligible batch for the separate virtual learner. The scheduled weekly benchmark measures one unmeasured method at a time under a registered rule; it never promotes a method automatically.
+The [Cloudflare paper scheduler candidate](docs/CLOUDFLARE-SCHEDULER.md) runs the shared engine and an independent completion check. It ships disabled until the database handoff. The old GitHub engine is manual rollback only. The engine fetches delayed data, simulates the configured streams, checks their pause rules, records source results and publishes an eligible batch for the separate virtual learner. The scheduled weekly benchmark measures one unmeasured method at a time under a registered rule; it never promotes a method automatically.
 
 **Do not run `scripts/engine/run-live.ts` or `npm run engine` locally.** The engine has no dry-run mode and the local environment can point to the production database. Research measurements run in CI, not locally. Read [AGENTS.md](AGENTS.md) for the research-code hash, data, documentation and testing constraints.
 

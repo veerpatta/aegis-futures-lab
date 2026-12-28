@@ -1,5 +1,7 @@
 # The engine clock
 
+> Legacy dispatch procedure. Follow the [Cloudflare handoff](CLOUDFLARE-SCHEDULER.md) for the new scheduler. Never restore an engine trigger or key while the Cloudflare writer is enabled.
+
 Plain version: the bot needs a reliable timer. GitHub's free timer stopped keeping time on
 2 November 2026. A free Neon timer now does the job, once you give it one GitHub key. Nothing
 here costs money or touches real money.

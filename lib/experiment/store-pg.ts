@@ -133,9 +133,10 @@ async function swapPointer(c: PoolClient, experimentId: string, to: string, chan
 }
 
 export class PgStore implements ExperimentStore {
-  constructor(private pool: Pool = experimentPool()) {}
+  constructor(private pool: Pool | PoolClient = experimentPool()) {}
 
   private async tx<T>(work: (c: PoolClient) => Promise<T>): Promise<T> {
+    if ("release" in this.pool) return work(this.pool); // parent owns the entire slot transaction
     const c = await this.pool.connect();
     try {
       await c.query("BEGIN");
@@ -158,7 +159,7 @@ export class PgStore implements ExperimentStore {
 
   async beginRun(r: { experimentId: string; job: string; invocationId: string; trigger: string; scheduledAt: number | null; codeSha: string | null }) {
     const ins = await this.pool.query(
-      `INSERT INTO experiment_runs(experiment_id,job,invocation_id,trigger,scheduled_at,code_sha) VALUES($1,$2,$3,$4,$5,$6)
+      `INSERT INTO experiment_runs(experiment_id,job,invocation_id,trigger,scheduled_at,code_sha,started_at) VALUES($1,$2,$3,$4,$5,$6,clock_timestamp())
        ON CONFLICT (experiment_id,job,invocation_id) DO NOTHING RETURNING id`,
       [r.experimentId, r.job, r.invocationId, r.trigger, iso(r.scheduledAt), r.codeSha],
     );
@@ -168,7 +169,7 @@ export class PgStore implements ExperimentStore {
     // mid-way (still "running" after 15 minutes) is taken over under a new id.
     if (ex.status !== "running" && ex.status !== "error") return { runId: Number(ex.id), replay: { status: ex.status as RunStatus, counts: ex.counts ?? {}, message: ex.message ?? null } };
     const retry = await this.pool.query(
-      `INSERT INTO experiment_runs(experiment_id,job,invocation_id,trigger,scheduled_at,code_sha) VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
+      `INSERT INTO experiment_runs(experiment_id,job,invocation_id,trigger,scheduled_at,code_sha,started_at) VALUES($1,$2,$3,$4,$5,$6,clock_timestamp()) RETURNING id`,
       [r.experimentId, r.job, `${r.invocationId}:retry:${Date.now()}`, r.trigger, iso(r.scheduledAt), r.codeSha],
     );
     return { runId: Number(retry.rows[0].id), replay: null };
@@ -176,7 +177,7 @@ export class PgStore implements ExperimentStore {
 
   async finishRun(runId: number, r: { status: RunStatus; counts: Record<string, unknown>; message: string | null; durationMs: number; quotaLevel: string | null; dbBytes: number | null }) {
     await this.pool.query(
-      `UPDATE experiment_runs SET finished_at=now(), status=$2, counts=$3, message=$4, duration_ms=$5, quota_level=$6, db_bytes=$7 WHERE id=$1 AND finished_at IS NULL`,
+      `UPDATE experiment_runs SET finished_at=clock_timestamp(), status=$2, counts=$3, message=$4, duration_ms=$5, quota_level=$6, db_bytes=$7 WHERE id=$1 AND finished_at IS NULL`,
       [runId, r.status, json(r.counts), r.message, Math.round(r.durationMs), r.quotaLevel, r.dbBytes],
     );
   }
@@ -415,16 +416,27 @@ export class PgStore implements ExperimentStore {
   /** Consume one command, atomically with its audit record and state change.
    * This runs only in the trusted learner worker, never in the web server. */
   async processOwnerCommand(lineage = "learner"): Promise<void> {
-    await this.tx(async c => {
+    await this.processCommand(lineage);
+  }
+
+  async processSchedulerCommand(attempt: number | string) {
+    if (!("release" in this.pool)) throw Error("Owner commands require the slot transaction");
+    return this.processCommand("learner", attempt);
+  }
+
+  private async processCommand(lineage: string, attempt?: number | string) {
+    return this.tx(async c => {
       const exists = (await c.query("SELECT to_regclass('public.admin_control_commands') AS t")).rows[0]?.t;
-      if (!exists) return;
-      const command = (await c.query("SELECT * FROM public.admin_control_commands WHERE status='pending' ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1")).rows[0];
-      if (!command) return;
+      if (!exists) return false;
+      const command = (await (attempt === undefined
+        ? c.query("SELECT * FROM public.admin_control_commands WHERE status='pending' ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1")
+        : c.query("SELECT * FROM aegis_private.scheduler_owner_next($1)", [attempt]))).rows[0];
+      if (!command) return false;
       await c.query("SAVEPOINT owner_command");
       let status = "applied", result = "Command applied.";
       try {
         // Lock the account row so revocation cannot race the action's commit.
-        const valid = (await c.query("SELECT 1 FROM neon_auth.\"user\" u JOIN private_research.aegis_owner o ON o.user_id=u.id::text WHERE o.singleton AND o.user_id=$1 AND u.role='admin' AND NOT COALESCE(u.banned,false) FOR SHARE OF u", [command.owner_id])).rows.length === 1;
+        const valid = attempt !== undefined ? command.authorized === true : (await c.query("SELECT 1 FROM neon_auth.\"user\" u JOIN private_research.aegis_owner o ON o.user_id=u.id::text WHERE o.singleton AND o.user_id=$1 AND u.role='admin' AND NOT COALESCE(u.banned,false) FOR SHARE OF u", [command.owner_id])).rows.length === 1;
         if (!valid) throw new Error("Owner authorization was revoked.");
         await c.query("SELECT pg_advisory_xact_lock(hashtextextended('aegis-exp:upgrade:' || $1,0))", [lineage]);
         const current = (await c.query("SELECT * FROM experiments WHERE lineage=$1 ORDER BY (status IN ('active','paused')) DESC,campaign DESC LIMIT 1", [lineage])).rows[0];
@@ -461,7 +473,9 @@ export class PgStore implements ExperimentStore {
         const safe = error instanceof Error ? error.message : "";
         result = ["Owner authorization was revoked.", "Campaign changed; refresh before trying again.", "Only an active campaign can be paused.", "Only a paused campaign can be resumed.", "This campaign cannot be stopped.", "Wait until all existing virtual positions are settled before stopping.", "Stop the current campaign before starting another.", "Wait until all existing virtual positions are settled before starting another campaign."].includes(safe) ? safe : "Command could not be applied.";
       }
-      await c.query("UPDATE public.admin_control_commands SET status=$2,completed_at=clock_timestamp(),result=$3 WHERE id=$1", [command.id,status,result]);
+      if (attempt !== undefined) await c.query("SELECT aegis_private.scheduler_owner_finish($1,$2,$3)", [command.id,status,result]);
+      else await c.query("UPDATE public.admin_control_commands SET status=$2,completed_at=clock_timestamp(),result=$3 WHERE id=$1", [command.id,status,result]);
+      return true;
     });
   }
 

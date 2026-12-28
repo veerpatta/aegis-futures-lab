@@ -12,7 +12,7 @@ export interface ShadowBarFeed {
 /** First database receipt is the conservative time used by study evaluators.
  * Ignore archive fallbacks and old catch-up history; never fabricate receipt
  * times. Preserve the original bar and append any later changed OHLC. */
-export async function captureAiShadowBars(client: CaptureClient, study: { id: string; registeredAt: string }, feeds: readonly ShadowBarFeed[]): Promise<void> {
+export async function captureAiShadowBars(client: CaptureClient, study: { id: string; registeredAt: string }, feeds: readonly ShadowBarFeed[], nested = false): Promise<void> {
   const registration = Date.parse(study.registeredAt);
   if (!Number.isFinite(registration)) throw new Error("Invalid study registration");
   const input = feeds.flatMap(feed => {
@@ -29,7 +29,7 @@ export async function captureAiShadowBars(client: CaptureClient, study: { id: st
   const inputJson = JSON.stringify(input);
   let began = false;
   try {
-    await client.query("BEGIN");
+    await client.query(nested ? "SAVEPOINT capture" : "BEGIN");
     began = true;
     await client.query(`INSERT INTO public.ai_shadow_bars
       (study_id, symbol, bar_time, open, high, low, close, source_received_at)
@@ -46,9 +46,9 @@ export async function captureAiShadowBars(client: CaptureClient, study: { id: st
       JOIN public.ai_shadow_bars old ON old.study_id = $1 AND old.symbol = b.symbol AND old.bar_time = b.bar_time
       WHERE (old.open, old.high, old.low, old.close) IS DISTINCT FROM (b.open, b.high, b.low, b.close)
       ON CONFLICT DO NOTHING`, [study.id, inputJson]);
-    await client.query("COMMIT");
+    await client.query(nested ? "RELEASE SAVEPOINT capture" : "COMMIT");
   } catch (error) {
-    if (began) { try { await client.query("ROLLBACK"); } catch { /* owner releases the failed connection */ } }
+    if (began) { try { await client.query(nested ? "ROLLBACK TO SAVEPOINT capture" : "ROLLBACK"); } catch { /* owner releases the failed connection */ } }
     throw error;
   }
 }
