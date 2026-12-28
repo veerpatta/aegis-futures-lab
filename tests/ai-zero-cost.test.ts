@@ -59,10 +59,12 @@ describe("zero-cost mode: paid AI is off unless the owner opts in", () => {
   it("no route reads the OpenAI key except through the gate", () => {
     const files: string[] = [];
     const walk = (dir: string) => {
-      for (const f of readdirSync(dir)) {
-        const p = join(dir, f);
-        if (statSync(p).isDirectory()) walk(p);
-        else if (/\.(ts|tsx)$/.test(f)) files.push(p);
+      // Use directory metadata for ordinary entries. Keep following links
+      // and scanning every source file under the original five-second budget.
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const p = join(dir, entry.name);
+        if (entry.isDirectory() || (entry.isSymbolicLink() && statSync(p).isDirectory())) walk(p);
+        else if (/\.(ts|tsx)$/.test(entry.name)) files.push(p);
       }
     };
     const root = join(__dirname, "..");

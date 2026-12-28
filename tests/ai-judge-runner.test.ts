@@ -213,7 +213,7 @@ describe("AI second opinion runner", () => {
     const { store, events } = memStore([active(), active(DEEPSEEK_JUDGE_STUDY)], [decision("d1", T0 / 1000 - 600)], () => T0);
     const chat = vi.fn(async (req: ChatRequest) => answer(GOOD, req.models![0]));
     const available = (model: string) => model !== DEEPSEEK_JUDGE_STUDY.model;
-    const report = await runJudge({ available: () => true, store, chat, now: () => T0, available }, budget());
+    const report = await runJudge({ store, chat, now: () => T0, available }, budget());
     expect(chat.mock.calls.map(([req]) => req.models![0])).toEqual([NEMOTRON_JUDGE_STUDY.model]);
     expect(events.filter((e) => e.study === DEEPSEEK_JUDGE_STUDY.id)).toEqual([]);
     expect(report.resting).toEqual([DEEPSEEK_JUDGE_STUDY.id]);
