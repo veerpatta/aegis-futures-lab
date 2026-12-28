@@ -71,3 +71,12 @@ it("reports both sides of a concentration check in cents", () => {
   expect(tails(t, [4.01,3.02,2,1,1], [-3,-1,-1,-1,-1], 10)).toMatchObject({ withoutTop: -7, withoutBottom: 11.03, rest: 5 });
   expect(tails(t, [1], [1], 9)).toBeNull();
 });
+
+it("rejects unordered or non-reconciling tails, even when counts happen to match", () => {
+  const t = { closed: 7, net: 28, fees: 3, wins: 7 };
+  expect(tails(t, [7, 6, 5, 4, 3], [1, 2, 3, 4, 5], 7)).toMatchObject({ top: 25, bottom: 15 });
+  expect(tails(t, [6, 7, 5, 4, 3], [1, 2, 3, 4, 5], 7)).toBeNull();
+  expect(tails(t, [7, 6, 5, 4, 2], [1, 2, 3, 4, 5], 7)).toBeNull();
+  expect(tails({ ...t, net: 30 }, [7, 6, 5, 4, 3], [1, 2, 3, 4, 5], 7)).toBeNull();
+  expect(tails({ ...t, closed: 12, net: 5000 }, [9, 8, 7, 6, 5], [-1, 0, 1, 2, 4], 12)).toBeNull();
+});

@@ -45,6 +45,17 @@ describe("only a matching, independent, current report can describe a quiet slot
     expect(status({ overview: { ...o, account: { ...o.account!, day_halted: true } } }).key).toBe("limit");
     expect(status({ overview: { ...o, experiment: { ...o.experiment, status: "locked" } } }).key).toBe("lock");
   });
+  it("requires the independent check for this slot, never a future or malformed confirmation", () => {
+    expect(status({ schedule: { ...paper_health, watchSlot: unix(21) } })).toMatchObject({ verified: false, key: "watch" });
+    expect(status({ schedule: { ...paper_health, incident: true } }).verified).toBe(false);
+    expect(status({ schedule: { ...paper_health, failedStage: "learner" } }).verified).toBe(false);
+    expect(status({ schedule: { ...paper_health, asOf: unix(2.2) } }).verified).toBe(false);
+    expect(safeSchedule({ ...paper_health, paused: true, window: { start: NaN, end: unix(3) } }, unix(0))).toBeNull();
+    expect(status({ overview: { ...o, experiment: { ...o.experiment, mode: "synthetic" } } }).verified).toBe(false);
+    expect(status({ overview: setCounts({ freshness: { MES: "stale", MNQ: "current" } }) }).key).toBe("stale");
+    expect(status({ overview: setCounts({ freshness: { MES: "current" } }) }).key).toBe("partial");
+    expect(status({ overview: setCounts({ decisions: 0, taken: 1 }) }).key).not.toBe("quiet");
+  });
   it("never forecasts on a saved, failed, offline, missing or expired record", () => {
     for (const x of [{ loading: true }, { failed: true }, { online: false }, { cached: true }, { now: null }])
       expect(status(x)).toMatchObject({ moving: false, verified: false, next: null });
