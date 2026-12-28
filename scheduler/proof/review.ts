@@ -1,0 +1,46 @@
+// Independent regression oracle. This file imports no scheduler or engine module.
+// Compare protected trees, unchanged simulation code and CLI extraction to the
+// approved parent tree. Inspect both built module graphs and trigger manifests.
+import { execFileSync } from "node:child_process";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
+const base = "5280bce0c435438971743c79f0a60c57cd4e0169";
+const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
+const read = (s: string) => readFileSync(s, "utf8");
+const protectedTrees = ["app", "components", "lib/strategies", "lib/market", "lib/time", "lib/backtest", "lib/costs",
+  "lib/validation", "lib/indicators", "lib/paper", "lib/experiment/jobs.ts", "lib/experiment/delayed.ts", "lib/experiment/step.ts",
+  "scripts/engine/research-code.ts", "scripts/engine/tiers.ts", "scripts/engine/research-observer.ts", "lib/ai-auth"];
+assert.equal(git("diff", "--name-only", base, "--", ...protectedTrees), "");
+const original = git("show", base + ":scripts/engine/run-live.ts");
+const extracted = read("scripts/engine/source-pass.ts");
+function between(src: string, start: string, end: string) {
+  const i = src.indexOf(start), j = src.indexOf(end, i + start.length);
+  assert(i >= 0 && j > i);
+  return src.slice(i, j);
+}
+for (const [start, end] of [
+  ["function dedupeKey(", "  const started = Date.now();"],
+  ["  // 1) Signals from every tier stream.", "  // Optional, separate research evidence."],
+  ["  if (oldStatus) {", "  const activity = sourceActivity("],
+]) {
+  const boundary = start.includes("dedupeKey") ? "\nasync function main()" : end;
+  const baseline = between(original, start, boundary);
+  assert(extracted.includes(baseline));
+}
+const forward = git("show", base + ":scripts/tm-study/forward.ts");
+assert(read("scripts/tm-study/forward-pass.ts").includes(between(forward,"  const st =","\n}\n\nmain()")));
+for (const name of ["engine", "watchdog"]) {
+  const buf = readFileSync("scheduler/dist/" + name + ".mjs");
+  const config = JSON.parse(read("scheduler/wrangler." + name + ".json"));
+  assert(!config.workers_dev && !config.preview_urls && !config.triggers.crons.length);
+  assert.equal(config.env.scheduled.triggers.crons.length, 3);
+  assert(!/github\.com|openai\.com|databento\.com|ENGINE_DISPATCH_TOKEN|GITHUB_TOKEN|pg-native\.node/.test(buf.toString()));
+  assert(buf.includes("cloudflare:sockets") && buf.includes(git("rev-parse", "HEAD")));
+  assert(!buf.includes("fixture_time"));
+  if (name === "watchdog") assert(!buf.includes("finance.yahoo.com"));
+  console.log(JSON.stringify({ name, bytes: buf.length, gzip: gzipSync(buf).length, sha256: createHash("sha256").update(buf).digest("hex") }));
+}
+console.log(JSON.stringify({ baseline: base, candidate: git("rev-parse", "HEAD"), unchanged: protectedTrees,
+  sourceSimulation: "exact", forwardEvaluation: "exact", identity: "Cloudflare sockets, no GitHub token or AI endpoint" }));

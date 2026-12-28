@@ -103,7 +103,7 @@ describe("every signals reader is classified", () => {
     "scripts/engine/model.ts":
       "reads win_prob and dedupe_key to check model coverage; sums no P&L and makes no " +
       "performance claim, so there is nothing for a backfilled row to distort",
-    "scripts/engine/run-live.ts":
+    "scripts/engine/source-pass.ts":
       "the WRITER — it inserts and closes signal rows. Filtering its own reads would make it " +
       "unable to find and update the rows it wrote",
     "scripts/engine/backfill-fill-audit.ts":

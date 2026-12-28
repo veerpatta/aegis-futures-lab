@@ -151,7 +151,7 @@ describe("every bars_5m reader applies the whole-session trim", () => {
     "scripts/engine/recover-training.ts", // Replay uses the same higher-frame strategies
     "scripts/engine/gate-costs.ts", // the stored skip funnel
     "scripts/engine/report.ts", // the tuning report
-    "scripts/engine/run-live.ts", // the Yahoo-down fallback (reaches live signals)
+    "scripts/engine/source-pass.ts", // the Yahoo-down fallback (reaches live signals)
     "scripts/engine/tune-core.ts", // monthly tune + weekly challenger
   ];
 
@@ -273,7 +273,7 @@ describe("every direct bars_5m query pins a source", () => {
     "scripts/engine/databento-backfill.ts",
     "scripts/engine/digest.ts",
     "scripts/engine/gate-costs.ts",
-    "scripts/engine/run-live.ts",
+    "scripts/engine/source-pass.ts",
   ];
 
   /* This list was hand-maintained and therefore incomplete: DataClient.tsx read

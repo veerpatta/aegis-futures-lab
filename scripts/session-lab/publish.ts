@@ -52,7 +52,7 @@ async function loadBars(db: PoolClient, days: Set<string>, now: number) {
   return out;
 }
 
-async function publish(db: PoolClient, sha: string) {
+export async function publishLabPass(db: PoolClient, sha: string) {
   await db.query(
     `INSERT INTO aegis_private.lab_registrations(version,code_sha) VALUES ($1,$2) ON CONFLICT DO NOTHING`,
     [LAB, sha],
@@ -204,7 +204,7 @@ export async function publishLab(pool: Pool, sha: string) {
       await db.query("ROLLBACK");
       return;
     }
-    const report = await publish(db, sha);
+    const report = await publishLabPass(db, sha);
     await db.query("COMMIT");
     return report;
   } catch (error) {

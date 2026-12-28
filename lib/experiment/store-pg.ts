@@ -133,9 +133,10 @@ async function swapPointer(c: PoolClient, experimentId: string, to: string, chan
 }
 
 export class PgStore implements ExperimentStore {
-  constructor(private pool: Pool = experimentPool()) {}
+  constructor(private pool: Pool | PoolClient = experimentPool()) {}
 
   private async tx<T>(work: (c: PoolClient) => Promise<T>): Promise<T> {
+    if ("release" in this.pool) return work(this.pool); // parent owns the entire slot transaction
     const c = await this.pool.connect();
     try {
       await c.query("BEGIN");
@@ -158,7 +159,7 @@ export class PgStore implements ExperimentStore {
 
   async beginRun(r: { experimentId: string; job: string; invocationId: string; trigger: string; scheduledAt: number | null; codeSha: string | null }) {
     const ins = await this.pool.query(
-      `INSERT INTO experiment_runs(experiment_id,job,invocation_id,trigger,scheduled_at,code_sha) VALUES($1,$2,$3,$4,$5,$6)
+      `INSERT INTO experiment_runs(experiment_id,job,invocation_id,trigger,scheduled_at,code_sha,started_at) VALUES($1,$2,$3,$4,$5,$6,clock_timestamp())
        ON CONFLICT (experiment_id,job,invocation_id) DO NOTHING RETURNING id`,
       [r.experimentId, r.job, r.invocationId, r.trigger, iso(r.scheduledAt), r.codeSha],
     );
@@ -168,7 +169,7 @@ export class PgStore implements ExperimentStore {
     // mid-way (still "running" after 15 minutes) is taken over under a new id.
     if (ex.status !== "running" && ex.status !== "error") return { runId: Number(ex.id), replay: { status: ex.status as RunStatus, counts: ex.counts ?? {}, message: ex.message ?? null } };
     const retry = await this.pool.query(
-      `INSERT INTO experiment_runs(experiment_id,job,invocation_id,trigger,scheduled_at,code_sha) VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
+      `INSERT INTO experiment_runs(experiment_id,job,invocation_id,trigger,scheduled_at,code_sha,started_at) VALUES($1,$2,$3,$4,$5,$6,clock_timestamp()) RETURNING id`,
       [r.experimentId, r.job, `${r.invocationId}:retry:${Date.now()}`, r.trigger, iso(r.scheduledAt), r.codeSha],
     );
     return { runId: Number(retry.rows[0].id), replay: null };
@@ -176,7 +177,7 @@ export class PgStore implements ExperimentStore {
 
   async finishRun(runId: number, r: { status: RunStatus; counts: Record<string, unknown>; message: string | null; durationMs: number; quotaLevel: string | null; dbBytes: number | null }) {
     await this.pool.query(
-      `UPDATE experiment_runs SET finished_at=now(), status=$2, counts=$3, message=$4, duration_ms=$5, quota_level=$6, db_bytes=$7 WHERE id=$1 AND finished_at IS NULL`,
+      `UPDATE experiment_runs SET finished_at=clock_timestamp(), status=$2, counts=$3, message=$4, duration_ms=$5, quota_level=$6, db_bytes=$7 WHERE id=$1 AND finished_at IS NULL`,
       [runId, r.status, json(r.counts), r.message, Math.round(r.durationMs), r.quotaLevel, r.dbBytes],
     );
   }

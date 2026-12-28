@@ -8,6 +8,8 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:watch": "vitest",
+    "scheduler:build": "tsx scheduler/build.ts",
+    "scheduler:proof": "tsx scheduler/proof/local.ts",
     "engine": "tsx scripts/engine/run-live.ts",
     "engine:report": "tsx scripts/engine/report.ts"
   },
@@ -30,6 +32,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "esbuild": "0.28.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.3.5",

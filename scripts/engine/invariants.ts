@@ -226,7 +226,7 @@ export const SCHEDULED_WORKFLOWS: ScheduledWorkflow[] = [
   { file: "nightly-learn.yml", maxAgeHours: 84, cadence: "30 5 * * 2-6" },
   // Mirrors the engine's Globex-week window → longest gap is Fri 23:47 UTC to
   // Sun 22:17 UTC, ~46h.
-  { file: "watchdog.yml", maxAgeHours: 60, cadence: "17,47 * * * 1-5 + 17,47 22-23 * * 0" },
+  // Cloudflare owns paper-scheduler health. The legacy watchdog is manual only.
   { file: "autopilot.yml", maxAgeHours: 192, cadence: "30 4 * * 0" },
   { file: "weekly-digest.yml", maxAgeHours: 192, cadence: "30 6 * * 6" },
   { file: "weekly-challenger.yml", maxAgeHours: 192, cadence: "0 4 * * 0" },

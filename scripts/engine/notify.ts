@@ -6,7 +6,17 @@
    runs, forks) log one line and return; a Telegram outage logs and gives
    up after 3 attempts (0s / 1.5s / 3s backoff). */
 
+import { AsyncLocalStorage } from "node:async_hooks";
+
+// Never send an alert for an uncommitted paper result. Each slot owns its buffer.
+const deferred = new AsyncLocalStorage<string[]>();
+export function bufferAlerts<T>(messages: string[], work: () => Promise<T>) {
+  return deferred.run(messages, work);
+}
+
 export async function sendTelegram(text: string): Promise<void> {
+  const buffer = deferred.getStore();
+  if (buffer) { buffer.push(text); return; }
   const token = process.env.TELEGRAM_BOT_TOKEN;
   const chatId = process.env.TELEGRAM_CHAT_ID;
   if (!token || !chatId) {
@@ -23,16 +33,14 @@ export async function sendTelegram(text: string): Promise<void> {
     if (attempt) await new Promise((r) => setTimeout(r, attempt * 1500));
     try {
       const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-        method: "POST",
+        method: "POST", signal: AbortSignal.timeout(5000), redirect: "error",
         headers: { "Content-Type": "application/json" },
         body,
       });
       if (res.ok) return;
       console.error(`telegram: sendMessage HTTP ${res.status} (attempt ${attempt + 1}/3)`);
-    } catch (e) {
-      console.error(
-        `telegram: ${e instanceof Error ? e.message : String(e)} (attempt ${attempt + 1}/3)`
-      );
+    } catch {
+      console.error(`telegram: request failed (attempt ${attempt + 1}/3)`);
     }
   }
   console.error("telegram: giving up — alert dropped (engine run unaffected)");

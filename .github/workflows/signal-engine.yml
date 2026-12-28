@@ -1,54 +1,10 @@
-# Scheduled paper-signal engine: recomputes the tier A/B signal streams from
-# delayed Yahoo data and mirrors them into Neon for the dashboard.
-#
-# WHO STARTS IT. Since 2026-11-02 GitHub fires this repository's schedules
-# only every 4-8 hours (from 70-93 runs a weekday down to 2-4). The on-time
-# starter is now the Neon Function "aegisclock" (lib/clock/handler.ts,
-# docs/ENGINE-CLOCK.md), which calls workflow_dispatch at :06/:21/:36/:51 once
-# the owner has stored a GitHub key as the ENGINE_DISPATCH_TOKEN secret. The
-# cron below stays as a slow fallback; overlapping starts queue behind the
-# concurrency group and a repeated pass is harmless.
-#
-# Cron is UTC and GitHub delays cron jobs by 5-15 min — fine for a paper
-# log, never rely on it for live execution.
-#
-# COVERAGE: the whole Globex week, not just the entry window. Two crons,
-# because cron cannot follow DST:
-#
-#   */15 * * * 1-5      every hour Mon-Fri UTC
-#   */15 22-23 * * 0    the Sunday reopen — Globex opens 18:00 ET, which is
-#                       22:00 UTC in EDT and 23:00 UTC in EST
-#
-# Saturday is empty: the market is shut for all of Saturday UTC in either
-# regime. Friday evening UTC is over-covered by an hour or two after the
-# 21:00/22:00 close; those passes just write an ordinary heartbeat.
-#
-# WHY THIS IS SAFE TO WIDEN. Entries are gated to 02:00-15:25 ET INSIDE the
-# strategies (lib/strategies/rsi-reversion.ts, lib/strategies/zone-v5/index.ts),
-# so an overnight pass physically cannot mint an out-of-window trade — verified
-# against the live table: all 20 rows in `signals` sit between 02:25 and 15:20
-# ET. Every pass is already a full recompute of the trailing 7 days from bars
-# that already include the overnight session, so running more often adds no new
-# bar ranges — only fresher zones, which is what the app has always claimed
-# happens overnight.
-#
-# WHAT IT REQUIRED. "Now" is a TRADING day, not a calendar day: after 18:00 ET
-# the session belongs to the next weekday. run-live.ts keys its daily funnel on
-# lib/time/ny.ts `tradingDayKey` for exactly that reason.
-#
-# The pooled Neon database URL is stored as a GitHub Actions secret.
-#
-# AI HELPER (2026-11-07, docs/AI-HELPER.md): the `ai-helper` job runs after a
-# successful pass and asks the Vercel route /api/ai/run, authenticated by a
-# GitHub OIDC token, to give the free AI second opinion and coach notes. It
-# never touches the account and cannot fail this workflow.
-
+# Manual rollback only. Disable Cloudflare and switch the database fence first.
+# The engine, AI helper and shadow job remain disabled until an operator explicitly
+# sets AEGIS_LEGACY_ENGINE=true. The OIDC identity stays in this workflow on main.
+# See docs/CLOUDFLARE-SCHEDULER.md.
 name: signal-engine
 
 on:
-  schedule:
-    - cron: "*/15 * * * 1-5"
-    - cron: "*/15 22-23 * * 0"
   workflow_dispatch:
 
 concurrency:
@@ -57,6 +13,7 @@ concurrency:
 
 jobs:
   run:
+    if: ${{ github.ref == 'refs/heads/main' && vars.AEGIS_LEGACY_ENGINE == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -136,7 +93,7 @@ jobs:
   # Independent of the signal engine: an AI outage never fails or delays it.
   # Both flags must be set deliberately; the endpoint separately verifies auth.
   ai-shadow-scheduler:
-    if: ${{ vars.AI_SHADOW_SCHEDULER_ENABLED == 'true' && vars.AI_SHADOW_STUDY_ID != '' }}
+    if: ${{ github.ref == 'refs/heads/main' && vars.AEGIS_LEGACY_ENGINE == 'true' && vars.AI_SHADOW_SCHEDULER_ENABLED == 'true' && vars.AI_SHADOW_STUDY_ID != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

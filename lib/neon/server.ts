@@ -2,7 +2,8 @@
  * All queries run against Neon PostgreSQL with a server-side pooled URL.
  * No database credential or write endpoint is exposed to the browser.
  */
-import { Pool, types } from "pg";
+import { Pool, types, type PoolClient } from "pg";
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 types.setTypeParser(20, (value) => Number(value));
@@ -22,6 +23,24 @@ const identifier = (name: string) => {
   if (!/^[a-z_][a-z_0-9]*$/i.test(name)) throw new Error(`Invalid SQL identifier: ${name}`);
   return `"${name}"`;
 };
+// A Worker invocation owns one transaction. Never cache a Worker socket across requests.
+// The legacy CLI retains its pool. Query chains convert exceptions into result.error,
+// so isolate those statements to avoid poisoning the parent transaction on a soft failure.
+const scope = new AsyncLocalStorage<{ client: PoolClient; queue: Promise<void> }>();
+export function withEngineSession<T>(client: PoolClient, work: () => Promise<T>): Promise<T> {
+  return scope.run({ client, queue: Promise.resolve() }, work);
+}
+export async function savepoint<T>(client: PoolClient, work: () => Promise<T>): Promise<T> {
+  await client.query("SAVEPOINT engine_component");
+  try {
+    return await work();
+  } catch (error) {
+    await client.query("ROLLBACK TO SAVEPOINT engine_component");
+    throw error;
+  } finally {
+    await client.query("RELEASE SAVEPOINT engine_component");
+  }
+}
 let pool: Pool | undefined;
 function connection(): Pool {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required for Neon database access.");
@@ -35,6 +54,8 @@ function connection(): Pool {
 
 /** All mutations in a lifecycle change share one connection and commit. */
 export async function transaction<T>(work: (client: import("pg").PoolClient) => Promise<T>): Promise<T> {
+  const session = scope.getStore();
+  if (session) return savepoint(session.client, () => work(session.client));
   const client = await connection().connect();
   try {
     await client.query("BEGIN");
@@ -148,7 +169,13 @@ class Query {
         sql = `DELETE FROM ${table}${this.where(values)}`;
         if (this.returning) sql += ` RETURNING ${this.selectedColumns()}`;
       }
-      const result = await connection().query(sql, values);
+      const session = scope.getStore();
+      // Concurrent archive fallbacks must not nest two unrelated savepoints.
+      const result = await (session ? (() => {
+        const pending = session.queue.then(() => savepoint(session.client, () => session.client.query(sql, values)));
+        session.queue = pending.then(() => {}, () => {});
+        return pending;
+      })() : connection().query(sql, values));
       const rows = result.rows as Row[];
       if (this.head) return { data: null, error: null, count: Number(rows[0]?.n ?? 0) };
       if (this.one) {
@@ -169,6 +196,6 @@ class Query {
 
 /** Uses the existing query-chain type at call sites while replacing the transport. */
 export function createClient(_url?: string, _key?: string, _options?: unknown): SupabaseClient {
-  connection(); // fail early when a job was deployed without its Neon secret
+  if (!scope.getStore()) connection(); // fail early when a job was deployed without its Neon secret
   return { from: (table: string) => new Query(table) } as unknown as SupabaseClient;
 }

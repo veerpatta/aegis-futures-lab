@@ -13,7 +13,7 @@ import type {
 } from "./types";
 
 export type JobName = "tick" | "learn" | "review";
-export type Trigger = "neon" | "github" | "manual" | "test";
+export type Trigger = "cloudflare" | "neon" | "github" | "manual" | "test";
 export type RunStatus = "running" | "ok" | "skipped" | "partial" | "error";
 export type VersionStatus = "registered" | "shadowing" | "adopted" | "rejected" | "inconclusive" | "invalid" | "retired" | "rolled_back";
 
