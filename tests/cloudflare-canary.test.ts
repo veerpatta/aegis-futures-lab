@@ -10,6 +10,8 @@ import b from "@/scheduler/wrangler.watchdog.json";
 const db = vi.hoisted(() => vi.fn());
 vi.mock("@/scheduler/database", () => ({ database: db }));
 const env = { ENABLED: "true", DATABASE_URL: "", BUILD_SHA: "a".repeat(40), ALERT_MODE: "workers-logs",
+  LEASE_USAGE: JSON.stringify({through:"2026-12-23T03:36:00Z",start:"2026-12-23T04:06:00Z",end:"2026-12-23T05:46:00Z",
+    fixedCU:0.25,settled:true,cuSeconds:1000,transferBytes:10000,pairBytes:4000000,workersCpuMs:1000,workersRequests:10}),
   CANARY_START: "2026-12-23T04:06:00Z", CANARY_END: "2026-12-23T05:46:00Z" };
 const start = Date.parse(env.CANARY_START), end = Date.parse(env.CANARY_END);
 function event(m: number, monitor = false) {
@@ -22,7 +24,7 @@ describe("bounded Aegis activation", () => {
       const scheduledTime = event(minute,watcher).scheduledTime;
       expect(windowFor(env,scheduledTime,watcher,scheduledTime+1500)).toEqual({start,end});
     }
-    for (const bad of ["", "UNSET", "2026-12-23T06:16:00Z","2026-12-23T05:45:00Z","2026-12-23T05:46:00+00:00"])
+    for (const bad of ["", "UNSET", "2026-12-24T04:16:00Z","2026-12-23T05:45:00Z","2026-12-23T05:46:00+00:00"])
       expect(()=>windowFor({...env,CANARY_END:bad},start,false,start)).toThrow();
     expect(()=>windowFor({...env,CANARY_START:undefined},start,false,start)).toThrow();
     expect(windowFor(env,start-3600000,false,start)).toBeNull();

@@ -37,6 +37,7 @@
         "AI_SHADOW_CAPTURE_ENABLED": "true",
         "AI_SHADOW_STUDY_ID": "openai-forward-20261030-v1",
         "AEGIS_PAPER_LAB": "on",
+        "LEASE_USAGE": "UNSET",
         "CANARY_START": "UNSET",
         "CANARY_END": "UNSET"
       }

@@ -78,7 +78,10 @@ export async function controls(host: string, port: number) {
     await assert.rejects(sql("INSERT INTO bot_policy(actor,stream,action) VALUES('breaker','fixture','paused')"), /fenced/);
     await assert.rejects(sql("INSERT INTO learned_stats(stat_key,date_key,payload) VALUES('daily_funnel','2026-12-21','{}')"), /fenced/);
     await assert.rejects(sql("UPDATE experiment_account SET version=version+1"),/fenced/);
-    await assert.rejects(sql("UPDATE aegis_private.scheduler_control SET active_until=active_from+interval '121 minutes'"),/check constraint/);
+    await sql("UPDATE aegis_private.scheduler_control SET active_until=active_from+interval '24 hours'");
+    for (const duration of ["9 minutes","24 hours 1 second"])
+      await assert.rejects(sql("UPDATE aegis_private.scheduler_control SET active_until=active_from+$1::interval",[duration]),/check constraint/);
+    await assert.rejects(sql("UPDATE aegis_private.scheduler_control SET active_until='infinity'"),/check constraint/);
     await sql("UPDATE aegis_private.scheduler_control SET active_from=clock_timestamp()-interval '20 minutes',active_until=clock_timestamp()-interval '1 minute'");
     const t = Date.now();
     assert.equal((await executeSlot(c,{...fixed,ms:t-900000},t,SHA)).state,"fenced");

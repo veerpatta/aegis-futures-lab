@@ -9,6 +9,7 @@ import { resolve, join } from "node:path";
 import { Pool } from "pg";
 import { verify } from "./verify";
 import { controls } from "./controls";
+import { archiveParity } from "./archive";
 
 async function main() {
   if (process.env.DATABASE_URL || process.env.TELEGRAM_BOT_TOKEN || process.env.GITHUB_TOKEN || process.env.PGHOST)
@@ -37,6 +38,13 @@ async function main() {
         await pool.query(readFileSync(path, "utf8"));
         console.log("Applied to disposable fixture", path);
       }
+      await pool.query("UPDATE aegis_private.scheduler_control SET mode='paused'");
+      await pool.query(readFileSync("db/migrations/20261228_scheduler_lease.sql", "utf8"));
+      await pool.query(readFileSync("db/rollback/20261228_scheduler_lease.sql", "utf8"));
+      await pool.query(readFileSync("db/migrations/20261228_scheduler_lease.sql", "utf8"));
+      console.log("Verified paused lease migration, rollback and reapply");
+      await pool.query("UPDATE aegis_private.scheduler_control SET mode='legacy'");
+      await archiveParity(pool);
       await pool.query("ALTER ROLE aegis_scheduler LOGIN; ALTER ROLE aegis_watchdog LOGIN");
       await pool.query("CREATE DATABASE proof_1 TEMPLATE postgres");
       await pool.query("CREATE DATABASE proof_2 TEMPLATE postgres");

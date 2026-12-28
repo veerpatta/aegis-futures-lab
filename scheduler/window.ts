@@ -23,7 +23,7 @@ export function utc(value?: string) {
 }
 export function windowFor(env: WindowVars, scheduled: number, monitor: boolean, now = Date.now()): Window | null {
   const start = utc(env.CANARY_START), end = utc(env.CANARY_END);
-  if (end - start < DEADLINE || end - start > 120 * 60000 || !slotAt(start) || !slotAt(end - DEADLINE))
+  if (end - start < DEADLINE || end - start > 24 * 60 * MINUTE || !slotAt(start) || !slotAt(end - DEADLINE))
     throw Error("Invalid canary window");
   const due = scheduled - (monitor ? GRACE : 0);
   if (!Number.isSafeInteger(scheduled) || scheduled % MINUTE || now < start || now >= end ||

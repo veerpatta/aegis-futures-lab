@@ -1,3 +1,4 @@
+import { reserveLease } from "./lease";
 import type { PoolClient } from "pg";
 import expected from "@/lib/engine/expected-streams.json";
 import { tradingDaysBetween } from "@/lib/time/trading-days";
@@ -116,6 +117,13 @@ export default {
     if (channel !== "workers-logs" && channel !== "telegram") throw Error("Choose a watchdog channel");
     const slot = slotAt(due);
     if (!slot || event.cron !== WATCH_CRONS[slot.index]) throw Error("Unexpected monitor timer");
+    try { reserveLease(env.LEASE_USAGE, window); }
+    catch {
+      const fault = signal("budget", due);
+      emit(fault);
+      if (channel === "telegram") await telegram(env, "Aegis paper lease budget refused. [" + fault.id + "]");
+      throw Error("Paper lease budget refused");
+    }
     let deliveryFailed = false;
     try {
       await database(env, "watchdog", c => monitor(c, due, env.BUILD_SHA, async text => {

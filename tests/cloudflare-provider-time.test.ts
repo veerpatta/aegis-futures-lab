@@ -9,6 +9,8 @@ const db = vi.hoisted(() => vi.fn());
 vi.mock("@/scheduler/database", () => ({ database: db }));
 const start = Date.parse("2026-12-28T09:36:00Z"), check = start + GRACE;
 const env = { ENABLED:"true", BUILD_SHA:"a".repeat(40), DATABASE_URL:"", ALERT_MODE:"workers-logs",
+  LEASE_USAGE: JSON.stringify({through:"2026-12-28T09:06:00Z",start:"2026-12-28T09:36:00Z",end:"2026-12-28T10:01:00Z",
+    fixedCU:0.25,settled:true,cuSeconds:1000,transferBytes:10000,pairBytes:4000000,workersCpuMs:1000,workersRequests:10}),
   CANARY_START:"2026-12-28T09:36:00Z", CANARY_END:"2026-12-28T10:01:00Z" };
 const drill = { ...env, ENABLED:"false", PROBE_UTC:"2026-12-28T09:40:00Z" };
 const event = (scheduledTime: number, cron = WATCH_CRONS[0]) => ({ scheduledTime, cron, noRetry:vi.fn() });

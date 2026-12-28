@@ -1,3 +1,4 @@
+import { reserveLease } from "./lease";
 import type { PoolClient } from "pg";
 import { bufferAlerts, sendTelegram } from "@/scripts/engine/notify";
 import { PgStore } from "@/lib/experiment/store-pg";
@@ -67,6 +68,7 @@ export default {
     if (minute === null) return;
     const window = windowFor(env, minute, false, started);
     if (!window) return;
+    reserveLease(env.LEASE_USAGE, window);
     if (!["0", "1"].includes(process.env.BOT_POLICY_FREEZE ?? "")) throw Error("Policy switch not configured");
     const slot = slotAt(minute);
     if (!slot || event.cron !== CRONS[slot.index]) throw Error("Unexpected engine timer");

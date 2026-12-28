@@ -30,13 +30,19 @@ for (const [start, end] of [
   assert(extracted.includes(baseline));
 }
 const previous = "45b583a5eb6ea4dcbae473944f82eba7851fc325";
-assert.equal(git("diff", "--name-only", previous, "--", "scripts", "functions", ".github", "lib/experiment/owner-control.ts"), "");
+assert.equal(git("diff", "--name-only", previous, "--", "scripts", "functions", ".github", "lib/experiment/owner-control.ts", ":(exclude)scripts/tm-study/forward-pass.ts"), "");
 const migration = read("db/migrations/20261228_cloudflare_scheduler.sql");
 assert(!/GRANT[^;]*ON (?:public\.admin_control_commands|neon_auth\.|private_research\.|public\.experiment_positions TO aegis_watchdog)/i.test(migration));
 assert(migration.includes("interval '2 hours'") && migration.includes("clock_timestamp() >= ctrl.active_until"));
 assert(migration.includes("AS RESTRICTIVE FOR INSERT") && migration.includes("FOR SHARE OF u"));
+const lease = read("db/migrations/20261228_scheduler_lease.sql");
+assert(lease.includes("interval '24 hours'") && lease.includes("mode='paused'") && lease.includes("rolcanlogin"));
+assert(!/GRANT|DROP TABLE|DROP TRIGGER|CREATE OR REPLACE FUNCTION/i.test(lease));
 const forward = git("show", base + ":scripts/tm-study/forward.ts");
-assert(read("scripts/tm-study/forward-pass.ts").includes(between(forward,"  const st =","\n}\n\nmain()")));
+const logic = between(forward,"  const st =","\n}\n\nmain()");
+const originalRead = between(logic, "    const r = await pool.query(", "    for (const d of mine)");
+assert(read("scripts/tm-study/forward-pass.ts").includes(logic.replace(originalRead,
+  "    const days = indexDays(await readForwardBars(pool, symbol, from, to));\n")));
 for (const name of ["engine", "watchdog"]) {
   const buf = readFileSync("scheduler/dist/" + name + ".mjs");
   const config = JSON.parse(read("scheduler/wrangler." + name + ".json"));
@@ -44,6 +50,8 @@ for (const name of ["engine", "watchdog"]) {
   assert.equal(config.env.scheduled.triggers.crons.length, 3);
   assert.equal(config.env.scheduled.vars.CANARY_START,"UNSET");
   assert.equal(config.env.scheduled.vars.CANARY_END,"UNSET");
+  assert.equal(config.env.scheduled.vars.LEASE_USAGE,"UNSET");
+  assert(buf.includes("LEASE_USAGE") && buf.includes("Paper lease budget refused"));
   assert(buf.includes("CANARY_START") && buf.includes("CANARY_END"));
   if (name === "watchdog") {
     assert.equal(config.env.probe.vars.ENABLED,"false");

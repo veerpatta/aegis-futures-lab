@@ -14,7 +14,7 @@ import type { Pool, PoolClient } from "pg";
 import { outcomeState } from "@/lib/ai-judge/store-pg";
 import type { StoredLook } from "@/lib/ai-judge/looks";
 import { DEFAULT_BAR_SOURCE } from "@/lib/data/source";
-import { indexDays } from "@/lib/timemachine";
+import { indexDays, nySessionWindows } from "@/lib/timemachine";
 import type { Bar } from "@/lib/types";
 import { filterCallDays } from "@/lib/tm-study/filter";
 import { TM_FILTER_RULES, TM_FILTER_VERSION, TM_FWD_STUDY, tmFilterRulesHash } from "@/lib/tm-study/rules";
@@ -54,11 +54,7 @@ export async function forwardPass(pool: Pool | PoolClient, codeSha: string | nul
     const mine = due.filter((d) => d.symbol === symbol);
     const from = Math.min(...mine.map((d) => Number(d.decided))) - TM_FILTER_RULES.timeMachine.lookbackDays * DAY;
     const to = Math.max(...mine.map((d) => Number(d.decided)));
-    const r = await pool.query(
-      `SELECT time, open, high, low, close FROM public.bars_5m WHERE symbol=$1 AND source=$2 AND time >= $3 AND time < $4 ORDER BY time`,
-      [symbol, DEFAULT_BAR_SOURCE, from, to],
-    );
-    const days = indexDays(r.rows.map((x): Bar => ({ time: Number(x.time), open: Number(x.open), high: Number(x.high), low: Number(x.low), close: Number(x.close) })));
+    const days = indexDays(await readForwardBars(pool, symbol, from, to));
     for (const d of mine) {
       const idea = (d.idea ?? {}) as { stop?: unknown; target?: unknown };
       const ref = num(d.ref_price), stop = num(idea.stop), target = num(idea.target);
@@ -106,4 +102,30 @@ export async function forwardPass(pool: Pool | PoolClient, codeSha: string | nul
   }
   console.log(`Time machine filter (forward): ${decisions.length} decisions since registration, ${made} new call(s); ${look}`);
   return { decisions: decisions.length, made, look };
+}
+
+// Keep the archive authoritative. Never substitute the current vendor response.
+// indexDays ignores everything outside [01:55,15:25) NY. Include partial
+// first/last days by padding the calendar only, then intersect in SQL with
+// the original [from,to). Preserve the preceding 01:55 bar and any gaps.
+// Five NOT NULL integer/numeric columns have an unambiguous decimal text
+// encoding. Group by window to avoid a protocol header per row and field.
+export async function readForwardBars(pool: Pool | PoolClient, symbol: string, from: number, to: number) {
+  const windows = nySessionWindows(from - 2 * DAY, to + 2 * DAY, Infinity);
+  const result = await pool.query(
+    `SELECT string_agg(b.time::text||','||b.open||','||b.high||','||b.low||','||b.close, ';' ORDER BY b.time) AS tape
+     FROM jsonb_to_recordset($5::jsonb) w("from" bigint,"to" bigint)
+     JOIN public.bars_5m b ON b.time >= w."from" AND b.time < w."to"
+     WHERE b.symbol=$1 AND b.source=$2 AND b.time >= $3 AND b.time < $4
+     GROUP BY w."from" ORDER BY w."from"`,
+    [symbol, DEFAULT_BAR_SOURCE, from, to, JSON.stringify(windows)],
+  );
+  const bars: Bar[] = [];
+  for (const { tape } of result.rows) for (const line of tape.split(";")) {
+    const fields = line.split(",");
+    if (fields.length !== 5 || fields.includes("")) throw Error("Incomplete archived bar");
+    const [time, open, high, low, close] = fields.map(Number);
+    bars.push({ time, open, high, low, close });
+  }
+  return bars;
 }

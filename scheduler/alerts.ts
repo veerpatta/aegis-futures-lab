@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Incident } from "./slots";
 
-export type Kind = "opened" | "reminder" | "recovered" | "database" | "probe" | "delivery" | "verified";
+export type Kind = "opened" | "reminder" | "recovered" | "database" | "probe" | "delivery" | "verified" | "budget";
 export type Channel = "workers-logs" | "telegram";
 export type Signal = { id: string; incident: string; kind: Kind; due: number };
 export type Notify = (text: string) => Promise<void>;
